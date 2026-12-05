@@ -37,6 +37,7 @@ mod snapshot;
 mod theme;
 mod tooltip;
 mod trace;
+mod tray;
 mod window_open;
 mod window_toast;
 
@@ -411,8 +412,10 @@ unsafe fn dispatch_application_command_inner(
     let is_managed_code_update = command.command == 9;
     let is_image_budget = command.command == crate::abi::IMAGE_CACHE_BUDGET_COMMAND;
     let is_evict_image = command.command == crate::abi::IMAGE_EVICT_COMMAND;
+    let is_tray = command.command == crate::tray::INSTALL_COMMAND
+        || command.command == crate::tray::REMOVE_COMMAND;
     let is_application_scoped =
-        is_theme || is_managed_code_update || is_image_budget || is_evict_image;
+        is_theme || is_managed_code_update || is_image_budget || is_evict_image || is_tray;
     if application_id == 0
         || (!is_application_scoped && command.window_id == 0)
         || command.reserved != 0
@@ -481,15 +484,48 @@ unsafe fn dispatch_application_command_inner(
         );
     }
 
+    if command.command == crate::tray::INSTALL_COMMAND {
+        let payload_valid = command.window_id == 0
+            && command.flags == 0
+            && no_position
+            && no_size
+            && command.title_length >= size_of::<crate::tray::NativeTrayPayload>() as i32
+            && !command.title.is_null();
+        if !payload_valid {
+            return -62;
+        }
+        let descriptor = match unsafe { crate::tray::parse_tray(command) } {
+            Ok(descriptor) => descriptor,
+            Err(status) => return status,
+        };
+        return app_host::dispatch_application_command(
+            application_id,
+            app_host::ApplicationCommand::InstallTray(descriptor),
+        );
+    }
+
+    if command.command == crate::tray::REMOVE_COMMAND {
+        let payload_valid =
+            command.window_id == 0 && command.flags == 0 && no_title && no_position && no_size;
+        if !payload_valid {
+            return -62;
+        }
+        return app_host::dispatch_application_command(
+            application_id,
+            app_host::ApplicationCommand::RemoveTray,
+        );
+    }
+
     let title_bar_style = (command.flags >> 2) & 0b11;
     let initial_state = (command.flags >> 4) & 0b11;
+    let start_hidden = command.flags & (1 << 6) != 0;
     let size_valid = command.width.is_finite()
         && command.height.is_finite()
         && command.width > 0.0
         && command.height > 0.0;
     let payload_valid = match command.command {
         1 | window_open::COMMAND => {
-            command.flags & !0b11_1111 == 0
+            command.flags & !0b0111_1111 == 0
                 && title_bar_style <= 2
                 && initial_state <= 2
                 && !no_title
@@ -500,7 +536,7 @@ unsafe fn dispatch_application_command_inner(
                     no_position
                 }
         }
-        2 | 3 | 6 | 7 | 12 | window_toast::CLEAR_COMMAND => {
+        2 | 3 | 6 | 7 | 12 | 22 | window_toast::CLEAR_COMMAND => {
             command.flags == 0 && no_title && no_position && no_size
         }
         4 => command.flags == 0 && !no_title && no_position && no_size,
@@ -513,7 +549,7 @@ unsafe fn dispatch_application_command_inner(
         return -62;
     }
 
-    let (title, minimum_size) = if command.command == window_open::COMMAND {
+    let (title, minimum_size, fixed_size) = if command.command == window_open::COMMAND {
         let payload = match window_open::parse(command) {
             Ok(payload) => payload,
             Err(status) => return status,
@@ -521,15 +557,16 @@ unsafe fn dispatch_application_command_inner(
         (
             Some(payload.title),
             Some((payload.minimum_width, payload.minimum_height)),
+            payload.fixed_size,
         )
     } else if no_title {
-        (None, None)
+        (None, None, false)
     } else {
         let bytes = unsafe { crate::pointer::slice(command.title, command.title_length as usize) };
         let Ok(title) = std::str::from_utf8(bytes) else {
             return -63;
         };
-        (Some(title.to_owned()), None)
+        (Some(title.to_owned()), None, false)
     };
 
     let message = match command.command {
@@ -541,6 +578,8 @@ unsafe fn dispatch_application_command_inner(
             width: command.width,
             height: command.height,
             activate: command.flags & 2 != 0,
+            start_hidden,
+            fixed_size,
             title_bar_style: match title_bar_style {
                 0 => app_host::WindowTitleBarStyle::System,
                 1 => app_host::WindowTitleBarStyle::Custom,
@@ -560,6 +599,7 @@ unsafe fn dispatch_application_command_inner(
         6 => app_host::ApplicationCommand::Minimize(command.window_id),
         7 => app_host::ApplicationCommand::ToggleMaximize(command.window_id),
         12 => app_host::ApplicationCommand::ToggleFullscreen(command.window_id),
+        22 => app_host::ApplicationCommand::Show(command.window_id),
         window_toast::DISMISS_COMMAND => {
             let id = title.expect("validated dismiss ID");
             if !window_toast::valid_dismiss_id(&id) {
@@ -900,7 +940,7 @@ mod tests {
                 -40
             );
         }
-        for flags in [3 << 4, 1 << 6] {
+        for flags in [3 << 4, 1 << 7] {
             command.flags = flags;
             assert_eq!(
                 unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
@@ -912,7 +952,7 @@ mod tests {
     #[test]
     fn open_with_minimum_validates_before_application_dispatch() {
         let mut payload = Vec::new();
-        for field in [1u32, 480f32.to_bits(), 320f32.to_bits(), 5, 0] {
+        for field in [2u32, 480f32.to_bits(), 320f32.to_bits(), 5, 0] {
             payload.extend_from_slice(&field.to_le_bytes());
         }
         payload.extend_from_slice(b"Title");
@@ -926,7 +966,7 @@ mod tests {
             unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
             -40
         );
-        command.flags = 1 << 6;
+        command.flags = 1 << 7;
         assert_eq!(
             unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
             -62

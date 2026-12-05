@@ -1257,6 +1257,7 @@ mod tests {
             control_event: Some(capture_event),
             application_started: None,
             window_closed: None,
+            window_close_request: None,
             menu_action: None,
             menu_applied: None,
             window_placement: None,

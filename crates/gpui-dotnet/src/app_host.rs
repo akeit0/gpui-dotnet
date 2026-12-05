@@ -119,9 +119,11 @@ pub(crate) enum ApplicationCommand {
         width: f32,
         height: f32,
         activate: bool,
+        start_hidden: bool,
         title_bar_style: WindowTitleBarStyle,
         initial_state: WindowInitialState,
         minimum_size: Option<(f32, f32)>,
+        fixed_size: bool,
     },
     Close(u64),
     Activate(u64),
@@ -146,6 +148,9 @@ pub(crate) enum ApplicationCommand {
         width: f32,
         height: f32,
     },
+    Show(u64),
+    InstallTray(crate::tray::TrayDescriptor),
+    RemoveTray,
 }
 
 #[derive(Debug)]
@@ -967,6 +972,14 @@ fn apply_application_command(
                 });
             }
         }
+        ApplicationCommand::InstallTray(descriptor) => {
+            let status = crate::tray::install(application_id, descriptor, callbacks);
+            record_status(application_status, status);
+        }
+        ApplicationCommand::RemoveTray => {
+            let status = crate::tray::remove(application_id);
+            record_status(application_status, status);
+        }
         ApplicationCommand::EvictImage { path } => {
             // Unknown paths are a silent no-op: eviction is idempotent by design.
             for entry in windows.borrow().values() {
@@ -1009,10 +1022,13 @@ fn apply_application_command(
             title_bar_style,
             initial_state,
             minimum_size,
+            fixed_size,
+            start_hidden,
         } => {
             let result = open_managed_window(
                 cx,
                 windows,
+                application_id,
                 window_id,
                 callbacks,
                 &title,
@@ -1024,6 +1040,8 @@ fn apply_application_command(
                 initial_state,
                 minimum_size,
                 theme.clone(),
+                fixed_size,
+                start_hidden,
             );
             match result {
                 Ok(()) => {
@@ -1113,6 +1131,15 @@ fn apply_application_command(
                 });
             }
         }
+        ApplicationCommand::Show(window_id) => {
+            if let Some(handle) = managed_window_handle(windows, window_id) {
+                let _ = handle.update(cx, |_, window, _| {
+                    if let Some(hwnd) = crate::tray::hwnd_of_window(window) {
+                        crate::tray::show_window(hwnd);
+                    }
+                });
+            }
+        }
     }
 }
 
@@ -1169,6 +1196,7 @@ fn toggle_window_maximize(window: &mut Window) {
 fn open_managed_window(
     cx: &mut App,
     windows: &ManagedWindows,
+    application_id: u64,
     window_id: u64,
     callbacks: ManagedCallbacks,
     title: &str,
@@ -1180,6 +1208,8 @@ fn open_managed_window(
     initial_state: WindowInitialState,
     minimum_size: Option<(f32, f32)>,
     theme: SharedTheme,
+    fixed_size: bool,
+    start_hidden: bool,
 ) -> Result<(), i32> {
     if windows.borrow().contains_key(&window_id) {
         return Err(-44);
@@ -1239,6 +1269,7 @@ fn open_managed_window(
                 window_bounds: Some(window_bounds),
                 titlebar,
                 focus: activate,
+                is_resizable: !fixed_size,
                 window_min_size: minimum_size.map(|(width, height)| size(px(width), px(height))),
                 window_decorations,
                 ..Default::default()
@@ -1266,6 +1297,35 @@ fn open_managed_window(
         .map_err(|_| -45)?;
 
     let handle = AnyWindowHandle::from(handle);
+
+    // X 关闭拦截:托管回调返回 1 表示"隐藏而非关闭"(托盘常驻),此处隐藏并否决
+    let close_request_callbacks = callbacks;
+    let _ = handle.update(cx, move |_, window, cx| {
+        window.on_window_should_close(cx, move |window, _| {
+            let Some(callback) = close_request_callbacks.window_close_request else {
+                return true;
+            };
+            let status = unsafe { callback(application_id, window_id) };
+            if status == 1 {
+                if let Some(hwnd) = crate::tray::hwnd_of_window(window) {
+                    crate::tray::hide_window(hwnd);
+                }
+                false
+            } else {
+                true
+            }
+        });
+    });
+
+    // 启动隐藏(托盘常驻):在消息泵恢复前隐藏,避免窗口闪烁
+    if start_hidden {
+        let _ = handle.update(cx, |_, window, _| {
+            if let Some(hwnd) = crate::tray::hwnd_of_window(window) {
+                crate::tray::hide_window(hwnd);
+            }
+        });
+    }
+
     windows.borrow_mut().insert(
         window_id,
         ManagedWindowRegistration {
@@ -1951,6 +2011,7 @@ mod tests {
             control_event: None,
             application_started: None,
             window_closed: None,
+            window_close_request: None,
             menu_action: None,
             menu_applied: None,
             window_placement: None,

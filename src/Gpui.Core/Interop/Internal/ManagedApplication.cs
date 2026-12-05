@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO;
 using System.Text;
 using Gpui;
 using Gpui.Interop.Internal.Session;
@@ -131,6 +132,97 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
     }
 
     internal void MenuApplied(ulong generation) => _menuActions.Applied(generation);
+
+    // 托盘动作 id 与菜单动作共用同一注册表;高位基址避免与菜单 id 冲突
+    private const ulong TrayActionIdBase = 0x7472_0000_0000_0000UL;
+    private ulong _nextTrayActionId = TrayActionIdBase;
+    private ulong _trayGeneration;
+
+    /// <summary>安装/更新 Windows 托盘图标(应用级命令,载荷经 title 缓冲区传递)。</summary>
+    public void SetTray(
+        string tooltip,
+        string? iconPath,
+        IReadOnlyList<(string Label, Action Callback)> items
+    )
+    {
+        ApplicationExecution.AssertEffectsAllowed();
+        ArgumentException.ThrowIfNullOrEmpty(tooltip);
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0 || items.Count > 64)
+        {
+            throw new ArgumentOutOfRangeException(nameof(items), "托盘需要 1–64 个菜单项。");
+        }
+
+        var actions = new Dictionary<ulong, Action>();
+        using var payload = new MemoryStream();
+        using var writer = new BinaryWriter(payload);
+
+        var tooltipBytes = Encoding.UTF8.GetBytes(tooltip);
+        var iconBytes = Encoding.UTF8.GetBytes(iconPath ?? string.Empty);
+        writer.Write(1u); // version
+        writer.Write((uint)items.Count); // item_count
+        writer.Write((uint)tooltipBytes.Length); // tooltip_len
+        writer.Write((uint)iconBytes.Length); // icon_len
+        writer.Write(0u); // reserved0
+        writer.Write(0u); // reserved1
+        writer.Write(tooltipBytes);
+        writer.Write(iconBytes);
+        foreach (var (label, callback) in items)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(label);
+            var actionId = ++_nextTrayActionId;
+            actions.Add(actionId, callback);
+            var labelBytes = Encoding.UTF8.GetBytes(label);
+            writer.Write(actionId);
+            writer.Write((uint)labelBytes.Length);
+            writer.Write(labelBytes);
+        }
+
+        // 动作登记进独立代际且永不 Applied:常驻生命周期与托盘一致。
+        // 若随后发生 SetMenuBar,其 Applied 会清掉更早的代际,因此菜单重设后需重设托盘。
+        _trayGeneration = _menuActions.Stage(actions);
+
+        DispatchTrayCommand(20, payload.ToArray());
+    }
+
+    /// <summary>移除托盘图标(幂等)。</summary>
+    public void RemoveTray()
+    {
+        ApplicationExecution.AssertEffectsAllowed();
+        DispatchTrayCommand(21, ReadOnlySpan<byte>.Empty);
+    }
+
+    private unsafe void DispatchTrayCommand(ushort command, ReadOnlySpan<byte> payload)
+    {
+        var buffer = payload.ToArray();
+        fixed (byte* payloadPointer = buffer)
+        {
+            var native = new NativeApplicationCommand
+            {
+                window_id = 0,
+                command = command,
+                flags = 0,
+                reserved = 0,
+                title = buffer.Length == 0 ? null : payloadPointer,
+                title_length = buffer.Length,
+                reserved2 = 0,
+                left = 0,
+                top = 0,
+                width = 0,
+                height = 0,
+            };
+            var status = _runtime.Api->dispatch_application_command(_applicationId, &native);
+            GC.KeepAlive(_runtime);
+            if (status != 0)
+            {
+                throw new InvalidOperationException(
+                    $"Native tray command {command} failed for application {_applicationId}: {NativeStatus.Describe(NativeStatusDomain.ApplicationCommand, status)}."
+                );
+            }
+        }
+
+        GC.KeepAlive(_trayGeneration);
+    }
 
     public void SetTheme(GpuiTheme theme)
     {
@@ -321,8 +413,28 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
                 | (snapshot.Activate ? 2 : 0)
                 | ((ushort)snapshot.TitleBarStyle << 2)
                 | ((ushort)snapshot.InitialState << 4)
+                | (snapshot.StartHidden ? 64 : 0)
             );
-            if (snapshot.MinimumWidth is { } minimumWidth)
+            if (snapshot.FixedSize)
+            {
+                // 固定大小:minimum = 初始大小,原生侧据此禁用缩放
+                DispatchBytes(
+                    16,
+                    window.Id,
+                    WindowOpenPayload.Encode(
+                        snapshot.Title,
+                        snapshot.Width,
+                        snapshot.Height,
+                        fixedSize: true
+                    ),
+                    snapshot.Left ?? 0,
+                    snapshot.Top ?? 0,
+                    snapshot.Width,
+                    snapshot.Height,
+                    flags
+                );
+            }
+            else if (snapshot.MinimumWidth is { } minimumWidth)
             {
                 DispatchBytes(
                     16,
@@ -365,6 +477,26 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
     public void CloseWindow(ulong windowId) => Dispatch(2, windowId);
 
     public void ActivateWindow(ulong windowId) => Dispatch(3, windowId);
+
+    public void ShowWindow(ulong windowId) => Dispatch(22, windowId);
+
+    /// <summary>原生 X 关闭询问回调:返回 1 表示否决关闭(托盘常驻,由原生侧隐藏窗口)。</summary>
+    internal int WindowCloseRequest(ulong windowId)
+    {
+        if (Failure is not null || Volatile.Read(ref _stopped) != 0)
+        {
+            return 0;
+        }
+
+        try
+        {
+            return _application.ShouldHideInsteadOfClose(windowId) ? 1 : 0;
+        }
+        catch
+        {
+            return 0; // 状态查询失败时保守放行关闭
+        }
+    }
 
     public void MinimizeWindow(ulong windowId) => Dispatch(6, windowId);
 

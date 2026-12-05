@@ -98,7 +98,11 @@ public sealed class ApplicationModelTests
     [Fact]
     public unsafe void AcceptanceCallbackExtendsTheNativeCallbackTable()
     {
-        Assert.Equal(16 * IntPtr.Size, sizeof(ManagedCallbacks));
+        Assert.Equal(17 * IntPtr.Size, sizeof(ManagedCallbacks));
+        Assert.Equal(
+            16 * IntPtr.Size,
+            (int)Marshal.OffsetOf<ManagedCallbacks>(nameof(ManagedCallbacks.window_close_request))
+        );
         Assert.Equal(
             15 * IntPtr.Size,
             (int)Marshal.OffsetOf<ManagedCallbacks>(nameof(ManagedCallbacks.application_ready))

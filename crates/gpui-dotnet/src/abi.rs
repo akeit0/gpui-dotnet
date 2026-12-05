@@ -239,6 +239,8 @@ pub type ManagedWindowPlacementFn =
     unsafe extern "C" fn(u64, u64, *const NativeWindowPlacement) -> i32;
 pub type ManagedMenuActionFn = unsafe extern "C" fn(u64, u64) -> i32;
 pub type ManagedMenuAppliedFn = unsafe extern "C" fn(u64, u64) -> i32;
+/// 返回 1 表示否决本次关闭(调用方随即隐藏窗口);0 表示允许关闭。
+pub type ManagedWindowCloseRequestFn = unsafe extern "C" fn(u64, u64) -> i32;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -259,6 +261,7 @@ pub struct ManagedCallbacks {
     pub window_placement: Option<ManagedWindowPlacementFn>,
     pub window_opened: Option<ManagedWindowOpenedFn>,
     pub application_ready: Option<ManagedApplicationReadyFn>,
+    pub window_close_request: Option<ManagedWindowCloseRequestFn>,
 }
 
 #[repr(C)]
@@ -279,10 +282,14 @@ mod tests {
     #[test]
     fn acceptance_callback_extends_the_callback_table() {
         let pointer_size = std::mem::size_of::<usize>();
-        assert_eq!(std::mem::size_of::<ManagedCallbacks>(), 16 * pointer_size);
+        assert_eq!(std::mem::size_of::<ManagedCallbacks>(), 17 * pointer_size);
         assert_eq!(
             std::mem::offset_of!(ManagedCallbacks, application_ready),
             15 * pointer_size
+        );
+        assert_eq!(
+            std::mem::offset_of!(ManagedCallbacks, window_close_request),
+            16 * pointer_size
         );
         assert_eq!(
             std::mem::offset_of!(ManagedCallbacks, window_opened),

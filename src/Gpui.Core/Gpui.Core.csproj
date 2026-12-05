@@ -36,6 +36,7 @@
         <None Include="$(RepositoryRoot)/NUGET_README.md" Pack="true" PackagePath="\" />
         <PackageReference Include="Utf8StringInterpolation" Version="1.3.2" />
         <InternalsVisibleTo Include="Gpui.Tests" />
+        <InternalsVisibleTo Include="GpuiDemo.Tests" />
 
         <None
             Include="$(NativeLibraryPath)"

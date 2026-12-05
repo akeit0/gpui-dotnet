@@ -1608,6 +1608,7 @@ mod tests {
             control_event: None,
             application_started: None,
             window_closed: None,
+            window_close_request: None,
             menu_action: None,
             menu_applied: None,
             window_placement: None,
