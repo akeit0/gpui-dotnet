@@ -230,6 +230,7 @@ public sealed unsafe class NativeRuntime
                 window_opened = &NativeCallbacks.WindowOpened,
                 menu_action = &NativeCallbacks.MenuAction,
                 menu_applied = &NativeCallbacks.MenuApplied,
+                window_close_request = &NativeCallbacks.WindowCloseRequest,
             };
             status = _api->run_application(id, &callbacks);
         }

@@ -195,6 +195,7 @@ namespace Gpui.Interop
         public delegate* unmanaged[Cdecl]<ulong, ulong, NativeWindowPlacement*, int> window_placement;
         public delegate* unmanaged[Cdecl]<ulong, ulong, int> window_opened;
         public delegate* unmanaged[Cdecl]<ulong, int> application_ready;
+        public delegate* unmanaged[Cdecl]<ulong, ulong, int> window_close_request;
     }
 
     [StructLayout(LayoutKind.Sequential)]

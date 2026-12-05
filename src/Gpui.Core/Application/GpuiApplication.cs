@@ -53,10 +53,25 @@ public sealed class GpuiWindowOptions
     public float? MinimumWidth { get; init; }
     public float? MinimumHeight { get; init; }
 
+    /// <summary>
+    /// Windows 专用:固定窗口大小,用户不可拉伸(仅托盘常驻等工具窗口需要)。
+    /// 与 MinimumWidth/MinimumHeight 互斥。
+    /// </summary>
+    public bool FixedSize { get; init; }
+
+    /// <summary>Windows 专用:创建后立即隐藏到托盘(不闪烁),配合托盘常驻使用。</summary>
+    public bool StartHidden { get; init; }
+
     internal GpuiWindowSnapshot ValidateAndSnapshot()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Title);
         ValidateSize(Width, Height);
+        if (FixedSize && MinimumWidth.HasValue)
+        {
+            throw new ArgumentException(
+                "FixedSize and MinimumWidth/MinimumHeight are mutually exclusive."
+            );
+        }
         if (!Enum.IsDefined(TitleBarStyle))
         {
             throw new ArgumentOutOfRangeException(nameof(TitleBarStyle));
@@ -112,7 +127,9 @@ public sealed class GpuiWindowOptions
             TitleBarStyle,
             InitialState,
             MinimumWidth,
-            MinimumHeight
+            MinimumHeight,
+            FixedSize,
+            StartHidden
         );
     }
 
@@ -194,7 +211,16 @@ public sealed class GpuiWindow
     internal GpuiWindowSnapshot Snapshot { get; set; }
     internal bool CloseRequested { get; set; }
 
+    /// <summary>
+    /// Windows 专用:置为 true 后,点击 X(或系统关闭请求)不关闭窗口而是隐藏到托盘;
+    /// 通过 <see cref="Show"/> 恢复显示,真正退出走托盘菜单或 <see cref="Close"/>。
+    /// </summary>
+    public bool CloseToTray { get; set; }
+
     public void Close() => _application.CloseWindow(this);
+
+    /// <summary>Shows and activates a window that was hidden to the tray (Windows-only no-op otherwise).</summary>
+    public void Show() => _application.ShowWindow(this);
 
     public void Activate() => _application.ActivateWindow(this);
 
@@ -354,6 +380,57 @@ public sealed class GpuiApplication
             }
 
             host?.SetTheme(theme);
+        }
+    }
+
+    /// <summary>
+    /// 安装或更新 Windows 系统托盘图标(仅 Windows;其他平台为空操作)。
+    /// 菜单点击与图标左键单击/双击触发 <see cref="GpuiTray.Items"/> 的第一项,右键弹出菜单;
+    /// 回调运行在应用线程。重新设置应用菜单后需要重新调用本方法。
+    /// </summary>
+    public void SetTray(GpuiTray tray)
+    {
+        ArgumentNullException.ThrowIfNull(tray);
+        lock (_ingressGate)
+        {
+            IGpuiApplicationHost? host;
+            Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
+            lock (_gate)
+            {
+                if (_state == ApplicationState.Stopped)
+                {
+                    throw new InvalidOperationException(
+                        "The GPUI application has already stopped."
+                    );
+                }
+
+                host = _host;
+            }
+
+            host?.SetTray(tray.Tooltip, tray.IconPath, tray.Items);
+        }
+    }
+
+    /// <summary>移除系统托盘图标(幂等;未安装时为空操作)。</summary>
+    public void RemoveTray()
+    {
+        lock (_ingressGate)
+        {
+            IGpuiApplicationHost? host;
+            Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
+            lock (_gate)
+            {
+                if (_state == ApplicationState.Stopped)
+                {
+                    throw new InvalidOperationException(
+                        "The GPUI application has already stopped."
+                    );
+                }
+
+                host = _host;
+            }
+
+            host?.RemoveTray();
         }
     }
 
@@ -803,6 +880,37 @@ public sealed class GpuiApplication
         }
     }
 
+    /// <summary>Shows and activates a window hidden to the tray (Windows; other platforms activate).</summary>
+    internal void ShowWindow(GpuiWindow window)
+    {
+        lock (_ingressGate)
+        {
+            Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
+            IGpuiApplicationHost? host;
+            lock (_gate)
+            {
+                ValidateOpenWindow(window);
+                host = _host;
+                if (host is null)
+                {
+                    ClearPendingActivation();
+                    window.Snapshot = window.Snapshot with { Activate = true };
+                    return;
+                }
+            }
+            host.ShowWindow(window.Id);
+        }
+    }
+
+    /// <summary>Windows 托盘常驻:X 关闭请求询问——true 表示否决关闭并隐藏窗口。</summary>
+    internal bool ShouldHideInsteadOfClose(ulong windowId)
+    {
+        lock (_gate)
+        {
+            return _windows.TryGetValue(windowId, out var window) && window.CloseToTray;
+        }
+    }
+
     internal void MinimizeWindow(GpuiWindow window)
     {
         lock (_ingressGate)
@@ -1024,7 +1132,9 @@ internal readonly record struct GpuiWindowSnapshot(
     WindowTitleBarStyle TitleBarStyle,
     WindowInitialState InitialState,
     float? MinimumWidth,
-    float? MinimumHeight
+    float? MinimumHeight,
+    bool FixedSize = false,
+    bool StartHidden = false
 );
 
 internal readonly record struct GpuiWindowOpenRequest(
@@ -1038,9 +1148,16 @@ internal interface IGpuiApplicationHost
     void SetTheme(GpuiTheme theme);
     void SetImageCacheBudget(ulong maxBytes, ulong maxEntries);
     void EvictImage(string path);
+    void SetTray(
+        string tooltip,
+        string? iconPath,
+        IReadOnlyList<(string Label, Action Callback)> items
+    );
+    void RemoveTray();
     void OpenWindow(GpuiWindow window, GpuiWindowSnapshot snapshot);
     void CloseWindow(ulong windowId);
     void ActivateWindow(ulong windowId);
+    void ShowWindow(ulong windowId);
     void MinimizeWindow(ulong windowId);
     void ToggleMaximizeWindow(ulong windowId);
     void ToggleFullscreenWindow(ulong windowId);

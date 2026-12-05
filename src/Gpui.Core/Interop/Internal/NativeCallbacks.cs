@@ -1017,4 +1017,25 @@ internal static unsafe class NativeCallbacks
             return -123;
         }
     }
+
+    /// <summary>
+    /// Windows 托盘常驻:X 关闭请求询问。返回 1 = 否决关闭(原生侧隐藏窗口);
+    /// 返回 0 = 允许关闭;异常一律放行关闭,避免窗口无法退出。
+    /// </summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    internal static int WindowCloseRequest(ulong applicationId, ulong windowId)
+    {
+        try
+        {
+            if (!NativeRegistry.Applications.TryGetValue(applicationId, out var application))
+            {
+                return 0;
+            }
+            return application.WindowCloseRequest(windowId);
+        }
+        catch
+        {
+            return 0;
+        }
+    }
 }
