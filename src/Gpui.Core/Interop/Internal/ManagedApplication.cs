@@ -150,10 +150,7 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         ArgumentNullException.ThrowIfNull(items);
         if (items.Count == 0 || items.Count > 64)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(items),
-                "托盘需要 1–64 个菜单项。"
-            );
+            throw new ArgumentOutOfRangeException(nameof(items), "托盘需要 1–64 个菜单项。");
         }
 
         var actions = new Dictionary<ulong, Action>();
@@ -162,12 +159,12 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
 
         var tooltipBytes = Encoding.UTF8.GetBytes(tooltip);
         var iconBytes = Encoding.UTF8.GetBytes(iconPath ?? string.Empty);
-        writer.Write(1u);                                  // version
-        writer.Write((uint)items.Count);                   // item_count
-        writer.Write((uint)tooltipBytes.Length);           // tooltip_len
-        writer.Write((uint)iconBytes.Length);              // icon_len
-        writer.Write(0u);                                  // reserved0
-        writer.Write(0u);                                  // reserved1
+        writer.Write(1u); // version
+        writer.Write((uint)items.Count); // item_count
+        writer.Write((uint)tooltipBytes.Length); // tooltip_len
+        writer.Write((uint)iconBytes.Length); // icon_len
+        writer.Write(0u); // reserved0
+        writer.Write(0u); // reserved1
         writer.Write(tooltipBytes);
         writer.Write(iconBytes);
         foreach (var (label, callback) in items)
@@ -321,7 +318,8 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
             return 0;
         }
         catch (Exception exception)
-        {            RecordFailure(exception);
+        {
+            RecordFailure(exception);
             return -65;
         }
     }

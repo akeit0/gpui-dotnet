@@ -338,7 +338,25 @@ fn trays() -> &'static Mutex<HashMap<u64, TrayInner>> {
     TRAYS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-const CLASS_NAME: &[u16] = &[b'g' as u16, b'p' as u16, b'u' as u16, b'i' as u16, b'_' as u16, b'd' as u16, b'o' as u16, b't' as u16, b'n' as u16, b'e' as u16, b't' as u16, b'_' as u16, b't' as u16, b'r' as u16, b'a' as u16, b'y' as u16, 0];
+const CLASS_NAME: &[u16] = &[
+    b'g' as u16,
+    b'p' as u16,
+    b'u' as u16,
+    b'i' as u16,
+    b'_' as u16,
+    b'd' as u16,
+    b'o' as u16,
+    b't' as u16,
+    b'n' as u16,
+    b'e' as u16,
+    b't' as u16,
+    b'_' as u16,
+    b't' as u16,
+    b'r' as u16,
+    b'a' as u16,
+    b'y' as u16,
+    0,
+];
 
 fn ensure_window_class() -> bool {
     let Ok(mut registered) = WINDOW_CLASS_REGISTERED.lock() else {
@@ -371,14 +389,7 @@ fn ensure_window_class() -> bool {
 unsafe fn load_icon(path: &str) -> Option<(Hicon, bool)> {
     unsafe {
         let wide_path = wide(path);
-        let handle = LoadImageW(
-            0,
-            wide_path.as_ptr(),
-            IMAGE_ICON,
-            0,
-            0,
-            LR_LOADFROMFILE,
-        );
+        let handle = LoadImageW(0, wide_path.as_ptr(), IMAGE_ICON, 0, 0, LR_LOADFROMFILE);
         if handle != 0 {
             return Some((handle, true));
         }
@@ -644,5 +655,3 @@ unsafe fn invoke_action(callbacks: ManagedCallbacks, application_id: u64, action
         tray_log(&format!("invoke: menu_action returned {status}"));
     }
 }
-
-
