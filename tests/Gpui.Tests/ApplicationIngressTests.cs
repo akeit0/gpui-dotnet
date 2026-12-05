@@ -200,6 +200,16 @@ public sealed class ApplicationIngressTests
             Commands.Enqueue($"dismiss-toast:{id}:{toastId}");
 
         public void ClearWindowToasts(ulong id) => Commands.Enqueue($"clear-toasts:{id}");
+
+        public void SetTray(
+            string tooltip,
+            string? iconPath,
+            IReadOnlyList<(string Label, Action Callback)> items
+        ) => Commands.Enqueue($"tray:{tooltip}:{items.Count}");
+
+        public void RemoveTray() => Commands.Enqueue("tray:remove");
+
+        public void ShowWindow(ulong id) => Commands.Enqueue($"show:{id}");
     }
 
     private sealed class Probe(ViewConstruction construction)
