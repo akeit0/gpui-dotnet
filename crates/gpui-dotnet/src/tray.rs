@@ -32,13 +32,13 @@ pub(crate) struct NativeTrayPayload {
     pub reserved1: u32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TrayItem {
     pub action_id: u64,
     pub label: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(crate) struct TrayDescriptor {
     pub tooltip: String,
     pub icon_path: String,
@@ -653,5 +653,104 @@ unsafe fn invoke_action(callbacks: ManagedCallbacks, application_id: u64, action
         }))
         .unwrap_or(-99);
         tray_log(&format!("invoke: menu_action returned {status}"));
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::abi::NativeApplicationCommand;
+
+    fn encode(tooltip: &str, icon: &str, items: &[(u64, &str)], reserved0: u32) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        let tooltip_bytes = tooltip.as_bytes();
+        let icon_bytes = icon.as_bytes();
+        for value in [
+            PAYLOAD_VERSION,
+            items.len() as u32,
+            tooltip_bytes.len() as u32,
+            icon_bytes.len() as u32,
+            reserved0,
+            0u32,
+        ] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(tooltip_bytes);
+        bytes.extend_from_slice(icon_bytes);
+        for (action_id, label) in items {
+            bytes.extend_from_slice(&action_id.to_le_bytes());
+            bytes.extend_from_slice(&(label.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(label.as_bytes());
+        }
+        bytes
+    }
+
+    fn command(bytes: &[u8]) -> NativeApplicationCommand {
+        NativeApplicationCommand {
+            window_id: 0,
+            command: INSTALL_COMMAND,
+            flags: 0,
+            reserved: 0,
+            title: bytes.as_ptr(),
+            title_length: bytes.len() as i32,
+            reserved2: 0,
+            left: 0.0,
+            top: 0.0,
+            width: 0.0,
+            height: 0.0,
+        }
+    }
+
+    #[test]
+    fn parses_valid_payload() {
+        let bytes = encode(
+            "定时关机",
+            "C:/app.ico",
+            &[(0x7472_0000_0000_0001, "显示主窗口"), (0x7472_0000_0000_0002, "退出")],
+            0,
+        );
+        let descriptor = unsafe { parse_tray(&command(&bytes)) }.unwrap();
+        assert_eq!(descriptor.tooltip, "定时关机");
+        assert_eq!(descriptor.icon_path, "C:/app.ico");
+        assert_eq!(descriptor.items.len(), 2);
+        assert_eq!(descriptor.items[0].label, "显示主窗口");
+        assert_eq!(descriptor.items[1].action_id, 0x7472_0000_0000_0002);
+    }
+
+    #[test]
+    fn rejects_bad_version_reserved_or_empty_items() {
+        // 版本错误
+        let mut bytes = encode("t", "i", &[(1, "a")], 0);
+        bytes[0..4].copy_from_slice(&99u32.to_le_bytes());
+        assert_eq!(unsafe { parse_tray(&command(&bytes)) }, Err(-62));
+        // 保留字段非零
+        let bytes = encode("t", "i", &[(1, "a")], 7);
+        assert_eq!(unsafe { parse_tray(&command(&bytes)) }, Err(-62));
+        // 零个菜单项
+        let bytes = encode("t", "i", &[], 0);
+        assert_eq!(unsafe { parse_tray(&command(&bytes)) }, Err(-62));
+    }
+
+    #[test]
+    fn rejects_zero_action_id_and_truncated_items() {
+        let bytes = encode("t", "i", &[(0, "a")], 0);
+        assert_eq!(unsafe { parse_tray(&command(&bytes)) }, Err(-62));
+
+        let mut bytes = encode("t", "i", &[(1, "abc")], 0);
+        bytes.pop(); // 截断标签:声明的 label_len 超出剩余字节
+        assert_eq!(unsafe { parse_tray(&command(&bytes)) }, Err(-62));
+    }
+
+    #[test]
+    fn rejects_nul_in_strings_and_tooltip_over_capacity() {
+        // 标签含 NUL(长度一致但内容含 NUL)
+        let mut bytes = encode("t", "i", &[(1, "ab")], 0);
+        let last = bytes.len() - 1;
+        bytes[last] = 0;
+        assert_eq!(unsafe { parse_tray(&command(&bytes)) }, Err(-63));
+
+        // tooltip 超过 127 字符容量
+        let long_tooltip = "a".repeat(200);
+        let bytes = encode(&long_tooltip, "i", &[(1, "a")], 0);
+        assert_eq!(unsafe { parse_tray(&command(&bytes)) }, Err(-62));
     }
 }
