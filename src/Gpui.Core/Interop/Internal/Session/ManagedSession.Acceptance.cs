@@ -16,7 +16,11 @@ internal sealed unsafe partial class ManagedSession
             }
             if (status != 0)
             {
-                throw new InvalidOperationException(
+                throw new GpuiException(
+                    NativeStatusDomain.Snapshot,
+                    status,
+                    "Snapshot",
+                    _sessionId,
                     $"Native snapshot validation failed for session {_sessionId}, revision {revision}: {NativeStatus.Describe(NativeStatusDomain.Snapshot, status)}."
                 );
             }

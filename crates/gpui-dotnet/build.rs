@@ -25,7 +25,7 @@ fn main() {
             "NativeMenuCommand",
             "NativeMenuRecord",
             "ManagedCallbacks",
-            "GpuiDotnetApiV3",
+            "NativeApi",
         ])
         .generate_csharp_file("../../src/Gpui.Core/Interop/NativeMethods.g.cs")
         .expect("failed to generate C# native bindings");

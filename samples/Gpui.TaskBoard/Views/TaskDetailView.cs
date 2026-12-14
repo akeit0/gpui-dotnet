@@ -36,7 +36,7 @@ internal sealed partial class TaskDetailView : View<TaskDetailProps>
     private TaskStore? _syncedStore;
     private TaskItem? _syncedTask;
     private readonly WorkScope _work;
-    private readonly GpuiApplication _application;
+    private readonly Application _application;
     private InputController _title;
     private InputController _assignee;
     private SliderController _estimate;
@@ -141,12 +141,7 @@ internal sealed partial class TaskDetailView : View<TaskDetailProps>
         var props = CommittedProps;
         var window = _application.OpenWindow(
             TaskDetailView.Spec(props),
-            new GpuiWindowOptions
-            {
-                Title = $"Task #{props.TaskId}",
-                Width = 480,
-                Height = 640,
-            }
+            new WindowOptions { Title = $"Task #{props.TaskId}", Size = new(480, 640) }
         );
         var task = props.Store.Find(props.TaskId);
         if (task is not null)
@@ -193,7 +188,7 @@ internal sealed partial class TaskDetailView : View<TaskDetailProps>
         ref RenderContext ui,
         TaskDetailView view,
         TaskItem task,
-        GpuiTheme theme,
+        Theme theme,
         TaskStatus status
     ) =>
         ui.Button(

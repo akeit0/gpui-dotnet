@@ -8,7 +8,7 @@ internal interface IOwnedCache
 /// <summary>Storage whose lifetime begins before application construction.</summary>
 internal sealed class ViewOwnership
 {
-    internal GpuiWindow? Window;
+    internal Window? Window;
 
     [ThreadStatic]
     internal static bool Constructing;

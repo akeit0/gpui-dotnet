@@ -57,7 +57,7 @@ Implementation ownership changes only after the component-specific exit criteria
 
 ## Foundation theme bridge
 
-`GpuiTheme` remains the application-wide source of truth. The native adapter maps resolved
+`Theme` remains the application-wide source of truth. The native adapter maps resolved
 `NativeTheme` roles into `gpui_base::Theme`; foundation types do not
 cross the managed API or ABI.
 

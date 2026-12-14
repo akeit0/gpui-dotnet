@@ -7,7 +7,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [Fact]
     public void InputGalleryRendersFieldsWithAndWithoutHelpText()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = InputGalleryView.Spec();
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -21,7 +21,7 @@ public sealed unsafe partial class RuntimeExecutionTests
         Assert.Null(fixture.Session.Failure);
         Assert.Equal(0, fixture.Complete(revision));
 
-        application.SetTheme(GpuiTheme.CreateDefault(GpuiThemeAppearance.Dark));
+        application.SetTheme(Theme.CreateDefault(ThemeAppearance.Dark));
         fixture.RenderFromNative();
         Assert.Null(fixture.Session.Failure);
     }
@@ -29,7 +29,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [Fact]
     public void InputGalleryCanToggleSliderColorsAndChangeTheme()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = InputGalleryView.Spec();
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -65,7 +65,7 @@ public sealed unsafe partial class RuntimeExecutionTests
             Assert.Equal(0, fixture.Complete(revision));
             Assert.Equal(0, fixture.Click(click));
             if (phase == 1)
-                application.SetTheme(GpuiTheme.CreateDefault(GpuiThemeAppearance.Dark));
+                application.SetTheme(Theme.CreateDefault(ThemeAppearance.Dark));
         }
         Assert.Null(fixture.Session.Failure);
     }
@@ -73,7 +73,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [Fact]
     public void TableSampleHeaderStyleSurvivesSortAndThemeChanges()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = TableView.Spec();
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -86,9 +86,7 @@ public sealed unsafe partial class RuntimeExecutionTests
         for (var phase = 0; phase < 3; phase++)
         {
             application.SetTheme(
-                GpuiTheme.CreateDefault(
-                    phase == 1 ? GpuiThemeAppearance.Dark : GpuiThemeAppearance.Light
-                )
+                Theme.CreateDefault(phase == 1 ? ThemeAppearance.Dark : ThemeAppearance.Light)
             );
             Assert.Equal(0, fixture.NativePublish(out var revision, out var arena));
             var ops = new ReadOnlySpan<OpRecord>(arena.Ops, arena.OpLength).ToArray();

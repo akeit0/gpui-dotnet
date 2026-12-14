@@ -18,11 +18,11 @@ public readonly unsafe ref partial struct RenderContext
         using var access = Access();
         ManagedValidator.ValidateRoot(access.Arena, element.Inner);
         var owner = OwnerView;
-        if (controller.IsBound && !ReferenceEquals(controller.Owner, owner))
+        if (!controller.IsDefault && !ReferenceEquals(controller.Owner, owner))
             throw new InvalidOperationException(
                 "A focus controller must be declared by its owning View."
             );
-        if (!controller.IsBound)
+        if (controller.IsDefault)
             controller = new FocusController(
                 owner,
                 ResourceKeys.EncodeAutoKey(owner.Runtime.NextResourceKeyId())

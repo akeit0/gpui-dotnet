@@ -29,7 +29,7 @@ dotnet run --project samples/Gpui.Wander -- --dark
   `Checkbox`, retained goal `Slider`, theme `Radio` group, demo reset.
 - **Shell** — one keyed child slot shared by all tabs (switching replaces the
   child type), badge counts on tab buttons, Ctrl+1…4 hot keys, effect-installed
-  menus, and `GpuiTitleBar.RenderWindow` for desktop chrome.
+  menus, and `TitleBar.RenderWindow` for desktop chrome.
 
 ## Architecture notes
 

@@ -20,17 +20,17 @@ public sealed class ThemeTests
     [Fact]
     public void ThemeCanBeConfiguredInCodeAndInstalledOnAnApplication()
     {
-        var theme = new GpuiTheme(
+        var theme = new Theme(
             "Ocean",
-            new GpuiThemeColors
+            new ThemeColors
             {
                 Background = Colors.Hex("#07111F"),
                 Text = Colors.Hex("#E0F2FE"),
                 Accent = Colors.Hex("#22D3EE"),
             },
-            GpuiThemeAppearance.Dark
+            ThemeAppearance.Dark
         );
-        var application = new GpuiApplication();
+        var application = new Application();
 
         application.SetTheme(theme);
 
@@ -43,7 +43,7 @@ public sealed class ThemeTests
     [Fact]
     public void ThemeCanLoadDirectAndZedStyleJson()
     {
-        var direct = GpuiTheme.FromJson(
+        var direct = Theme.FromJson(
             """
             {
               "name": "Ocean",
@@ -67,7 +67,7 @@ public sealed class ThemeTests
         );
 
         Assert.Equal("Ocean", direct.Name);
-        Assert.Equal(GpuiThemeAppearance.Dark, direct.Appearance);
+        Assert.Equal(ThemeAppearance.Dark, direct.Appearance);
         Assert.Equal(new Color(0x07111FFF), direct.Colors.Background);
         Assert.Equal(new Color(0x0F2035FF), direct.Colors.SurfaceBackground);
         Assert.Equal(new Color(0x7DD3FCFF), direct.Colors.TextMuted);
@@ -78,7 +78,7 @@ public sealed class ThemeTests
         Assert.Equal(26, direct.Typography.Large);
         Assert.Equal(10, direct.Typography.Detail);
 
-        var family = GpuiTheme.FromJson(
+        var family = Theme.FromJson(
             """
             {
               "$schema": "https://zed.dev/schema/themes/v0.2.0.json",
@@ -111,14 +111,14 @@ public sealed class ThemeTests
         using var arena = new RenderArenaOwner();
         var ui = arena.BeginRender();
 
-        Assert.Same(GpuiTheme.Default, ui.Theme);
-        Assert.Equal(GpuiTheme.Default.Colors.Background, ui.Theme.Colors.Background);
+        Assert.Same(Theme.Default, ui.Theme);
+        Assert.Equal(Theme.Default.Colors.Background, ui.Theme.Colors.Background);
     }
 
     [Fact]
     public void NativeThemePayloadContainsResolvedSemanticRolesOnly()
     {
-        var theme = GpuiTheme.CreateDefault(GpuiThemeAppearance.Dark);
+        var theme = Theme.CreateDefault(ThemeAppearance.Dark);
 
         var payload = NativeThemePayload.From(theme);
 

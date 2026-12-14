@@ -28,7 +28,7 @@ Native controls receive a resolved subset of the same theme. Product variants re
 application:
 
 ```csharp
-internal readonly record struct PrimaryButtonStyle(GpuiTheme Theme)
+internal readonly record struct PrimaryButtonStyle(Theme Theme)
     : IGpuiElementStyle<ButtonTag>
 {
     public Element<ButtonTag> Apply(Element<ButtonTag> button) =>
@@ -115,7 +115,7 @@ retain their alpha, including zero; transparent is a color rather than an omitte
 `.Paint(...)` writes all six background/text operations on a styled interactive element:
 
 ```csharp
-internal readonly record struct NavigationStyle(GpuiTheme Theme, bool Selected)
+internal readonly record struct NavigationStyle(Theme Theme, bool Selected)
     : IGpuiElementStyle<ButtonTag>
 {
     public Element<ButtonTag> Apply(Element<ButtonTag> button)

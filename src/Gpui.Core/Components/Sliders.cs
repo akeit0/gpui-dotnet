@@ -227,9 +227,20 @@ public readonly struct SliderController
         _utf8Key = utf8Key;
     }
 
-    public bool IsBound => _utf8Key is not null;
-    internal ReadOnlySpan<byte> Utf8KeySpan => _utf8Key;
     public bool IsDefault => _owner is null;
+
+    /// <summary>The owning view is mounted. A command can still find its resource absent.</summary>
+    public bool IsAttached => _owner?.Runtime.IsMounted == true;
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TrySetValue(float value) =>
+        ControllerCommand.Try(_owner, this, value, static (target, arg) => target.SetValue(arg));
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TrySetValue(SliderValue value) =>
+        ControllerCommand.Try(_owner, this, value, static (target, arg) => target.SetValue(arg));
+
+    internal ReadOnlySpan<byte> Utf8KeySpan => _utf8Key;
 
     public void SetValue(float value) => SetValue(new SliderValue(value));
 

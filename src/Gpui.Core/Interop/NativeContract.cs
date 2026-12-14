@@ -4,7 +4,10 @@ namespace Gpui.Interop;
 
 internal static class NativeConstants
 {
-    internal const uint AbiVersion = 12;
+    internal const uint AbiVersion = 13;
+
+    // Matches app_host::INGRESS_CAPACITY. The startup callback runs before the first dequeue.
+    internal const int ApplicationQueueCapacity = 4096;
     internal const ulong SchemaHash = SemanticRegistry.SchemaHash;
 }
 
@@ -39,7 +42,7 @@ internal struct NativeThemePayload
     internal uint ScrollbarThumbBackground;
     internal uint ScrollbarTrackBackground;
 
-    internal static NativeThemePayload From(GpuiTheme theme)
+    internal static NativeThemePayload From(Theme theme)
     {
         var colors = theme.Colors;
         return new NativeThemePayload

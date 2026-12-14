@@ -129,8 +129,8 @@ internal sealed partial class TaskBoardShellView : View
     ];
 
     private readonly TaskStore _store = new();
-    private readonly GpuiApplication _application;
-    private readonly GpuiWindow _window;
+    private readonly Application _application;
+    private readonly Window _window;
     private readonly Signal<string> _searchText = new(string.Empty);
     private readonly Signal<bool> _onlyOpen = new(false);
     private readonly Memo<BoardFilter, List<TaskItem>> _visible;
@@ -154,7 +154,7 @@ internal sealed partial class TaskBoardShellView : View
     private ListTooltipEvent? _taskTooltip;
     private ulong _tableRevision = 1;
     private ulong _projectionRevision = 1;
-    private GpuiMenu[] _menuBar = [];
+    private Menu[] _menuBar = [];
     private BoardDialog _dialog = BoardDialog.None;
 
     private string _newTitle = string.Empty;
@@ -197,56 +197,56 @@ internal sealed partial class TaskBoardShellView : View
     private void InstallMenus(EffectScope scope, NoProps input)
     {
         _menuBar = CreateMenuBar(scope);
-        _application.SetMenuBar(_menuBar);
+        _application.Menus.Set(_menuBar);
         Invalidate();
     }
 
-    private GpuiMenu[] CreateMenuBar(EffectScope scope) =>
+    private Menu[] CreateMenuBar(EffectScope scope) =>
         [
-            new GpuiMenu(
+            new Menu(
                 "Board",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "New task…",
                     scope.Bind(this, static view => view.OpenNewDialog())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Open selected in window",
                     scope.Bind(this, static view => view.OpenSelectedInWindow())
                 ),
-                GpuiMenuItem.Separator(),
-                GpuiMenuItem.Command(
+                MenuItem.Separator(),
+                MenuItem.Command(
                     "Close window",
                     scope.Bind(this, static view => view.CloseWindow())
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "View",
-                GpuiMenuItem.Command("Sync now", scope.Bind(this, static view => view.SyncNow())),
-                GpuiMenuItem.Command(
+                MenuItem.Command("Sync now", scope.Bind(this, static view => view.SyncNow())),
+                MenuItem.Command(
                     "Toggle light/dark theme",
                     scope.Bind(this, static view => view.ToggleTheme())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Toggle open-only",
                     scope.Bind(this, static view => view.ToggleOnlyOpen())
                 ),
-                GpuiMenuItem.Separator(),
-                GpuiMenuItem.Command(
+                MenuItem.Separator(),
+                MenuItem.Command(
                     "Board settings…",
                     scope.Bind(this, static view => view.ToggleSettings())
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "Task",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Duplicate selected",
                     scope.Bind(this, static view => view.DuplicateSelected())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Toggle selected complete",
                     scope.Bind(this, static view => view.ToggleSelectedComplete())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Delete selected…",
                     scope.Bind(this, static view => view.DeleteSelected())
                 )
@@ -259,7 +259,7 @@ internal sealed partial class TaskBoardShellView : View
 
     private void ToggleTheme() =>
         _application.SetTheme(
-            _application.Theme.Appearance == GpuiThemeAppearance.Dark
+            _application.Theme.Appearance == ThemeAppearance.Dark
                 ? TaskBoardThemes.Light
                 : TaskBoardThemes.Dark
         );
@@ -314,10 +314,7 @@ internal sealed partial class TaskBoardShellView : View
 
     private void ClearSearch()
     {
-        if (_searchBox.IsBound)
-        {
-            _searchBox.SetValue(string.Empty);
-        }
+        _searchBox.TrySetValue(string.Empty);
         _searchText.Value = string.Empty;
         _tableRevision++;
         Invalidate();
@@ -325,10 +322,7 @@ internal sealed partial class TaskBoardShellView : View
 
     private void FocusSearch()
     {
-        if (_searchBox.IsBound)
-        {
-            _searchBox.Focus();
-        }
+        _searchBox.TryFocus();
     }
 
     private void ScrollSidebarTop() => _sidebar.ScrollToTop();
@@ -465,12 +459,7 @@ internal sealed partial class TaskBoardShellView : View
         }
         var window = _application.OpenWindow(
             TaskDetailView.Spec(new TaskDetailProps(_store, id)),
-            new GpuiWindowOptions
-            {
-                Title = $"Task #{id}",
-                Width = 480,
-                Height = 640,
-            }
+            new WindowOptions { Title = $"Task #{id}", Size = new(480, 640) }
         );
         window.SetTitle($"Task #{task.Id} — {task.Title}");
     }
@@ -820,7 +809,7 @@ internal sealed partial class TaskBoardShellView : View
             };
             content = ui.VStack(content, overlay).Grow().Height(Percent(100));
         }
-        return GpuiTitleBar.RenderWindow(ref ui, "TaskBoard — Team Projects", _menuBar, content);
+        return TitleBar.RenderWindow(ref ui, "TaskBoard — Team Projects", _menuBar, content);
     }
 
     private Element RenderToolbar(ref RenderContext ui)
@@ -865,7 +854,7 @@ internal sealed partial class TaskBoardShellView : View
                 ),
                 ui.Button(
                         "toggle-theme",
-                        theme.Appearance == GpuiThemeAppearance.Dark ? "Light" : "Dark"
+                        theme.Appearance == ThemeAppearance.Dark ? "Light" : "Dark"
                     )
                     .OnClick(this, static (view, _) => view.ToggleTheme())
                     .Style(BoardStyles.Button(theme)),
@@ -933,7 +922,7 @@ internal sealed partial class TaskBoardShellView : View
     private static Element FilterOption(
         ref RenderContext ui,
         TaskBoardShellView view,
-        GpuiTheme theme,
+        Theme theme,
         TaskStatus? status,
         ulong payload
     )
@@ -983,7 +972,7 @@ internal sealed partial class TaskBoardShellView : View
     private static Element SortOption(
         ref RenderContext ui,
         TaskBoardShellView view,
-        GpuiTheme theme,
+        Theme theme,
         string label,
         BoardSort sort
     ) =>
@@ -1263,7 +1252,7 @@ internal sealed partial class TaskBoardShellView : View
     private static Element SortHeader(
         ref RenderContext ui,
         TaskBoardShellView view,
-        GpuiTheme theme,
+        Theme theme,
         BoardSort sort
     )
     {
@@ -1420,7 +1409,7 @@ internal sealed partial class TaskBoardShellView : View
     private static Element NewStatusRadio(
         ref RenderContext ui,
         TaskBoardShellView view,
-        GpuiTheme theme,
+        Theme theme,
         TaskStatus status
     ) =>
         ui.Radio(NewStatusIds[(int)status], ui.Text(BoardStyles.StatusLabel(status)))
@@ -1431,7 +1420,7 @@ internal sealed partial class TaskBoardShellView : View
     private static Element NewPriorityRadio(
         ref RenderContext ui,
         TaskBoardShellView view,
-        GpuiTheme theme,
+        Theme theme,
         TaskPriority priority
     ) =>
         ui.Radio(NewPriorityIds[(int)priority], ui.Text(TaskDetailView.PriorityLabelFor(priority)))
@@ -1501,11 +1490,11 @@ internal sealed partial class TaskBoardShellView : View
                     .TextColor(theme.Colors.TextMuted),
                 ui.HStack(
                         ui.Radio("settings-light", ui.Text("Light"))
-                            .Checked(theme.Appearance == GpuiThemeAppearance.Light)
+                            .Checked(theme.Appearance == ThemeAppearance.Light)
                             .OnClick(this, static (view, _) => view.SetLightTheme())
                             .Padding(Px(6)),
                         ui.Radio("settings-dark", ui.Text("Dark"))
-                            .Checked(theme.Appearance == GpuiThemeAppearance.Dark)
+                            .Checked(theme.Appearance == ThemeAppearance.Dark)
                             .OnClick(this, static (view, _) => view.SetDarkTheme())
                             .Padding(Px(6))
                     )

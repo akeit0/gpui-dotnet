@@ -5,7 +5,7 @@ using static Gpui.Units;
 internal sealed partial class AnalysisGalleryView : View
 {
     private readonly AnalysisDocument _document = new();
-    private readonly GpuiApplication _application;
+    private readonly Application _application;
     private bool _show = true;
 
     public AnalysisGalleryView(ViewConstruction construction)
@@ -33,11 +33,10 @@ internal sealed partial class AnalysisGalleryView : View
                                 static (view, _) =>
                                     view._application.OpenWindow(
                                         DocumentAnalysisView.Spec(new(view._document, "GPUI")),
-                                        new GpuiWindowOptions
+                                        new WindowOptions
                                         {
                                             Title = "Document analysis",
-                                            Width = 800,
-                                            Height = 520,
+                                            Size = new(800, 520),
                                         }
                                     )
                             )

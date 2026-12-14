@@ -45,22 +45,20 @@ public sealed class MenuGenerationTests
     [Fact]
     public void RejectedMenuLimitsLeaveAcceptedSnapshotIntact()
     {
-        var application = new GpuiApplication();
-        var original = new GpuiMenu("File", GpuiMenuItem.Command("Open", static () => { }));
-        application.SetMenuBar(original);
-        var items = Enumerable.Repeat(GpuiMenuItem.Separator(), 4096).ToArray();
-        Assert.Throws<ArgumentException>(() =>
-            application.SetMenuBar(new GpuiMenu("Large", items))
-        );
-        var nested = new GpuiMenu("Leaf");
+        var application = new Application();
+        var original = new Menu("File", MenuItem.Command("Open", static () => { }));
+        application.Menus.Set(original);
+        var items = Enumerable.Repeat(MenuItem.Separator(), 4096).ToArray();
+        Assert.Throws<ArgumentException>(() => application.Menus.Set(new Menu("Large", items)));
+        var nested = new Menu("Leaf");
         for (var depth = 1; depth < 32; depth++)
-            nested = new GpuiMenu("Nested", GpuiMenuItem.Submenu(nested));
-        GpuiMenu.Validate(nested, "menu");
+            nested = new Menu("Nested", MenuItem.Submenu(nested));
+        Menu.Validate(nested, "menu");
         Assert.Throws<ArgumentException>(() =>
-            application.SetMenuBar(new GpuiMenu("Too deep", GpuiMenuItem.Submenu(nested)))
+            application.Menus.Set(new Menu("Too deep", MenuItem.Submenu(nested)))
         );
         Assert.Throws<ArgumentException>(() =>
-            application.SetMenuBar(new GpuiMenu(new string('é', 524289)))
+            application.Menus.Set(new Menu(new string('é', 524289)))
         );
         Assert.Same(original, Assert.Single(application.MenuBarSnapshot()!));
     }

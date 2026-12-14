@@ -7,22 +7,20 @@ var hostName =
     OperatingSystem.IsWindows() ? "gpui_dotnet_components.dll"
     : OperatingSystem.IsMacOS() ? "libgpui_dotnet_components.dylib"
     : "libgpui_dotnet_components.so";
-var application = new GpuiApplication(
-    new NativeRuntimeOptions
+var application = new Application(
+    new()
     {
-        LibraryPath = Path.Combine(AppContext.BaseDirectory, hostName),
-        Extensions = [EditorExtension.Requirement],
+        Runtime = new NativeRuntimeOptions
+        {
+            LibraryPath = Path.Combine(AppContext.BaseDirectory, hostName),
+            Extensions = [EditorExtension.Requirement],
+        },
+        Theme = Theme.CreateDefault(ThemeAppearance.Dark),
     }
 );
-application.SetTheme(GpuiTheme.CreateDefault(GpuiThemeAppearance.Dark));
 application.OpenWindow(
     EditorSampleView.Spec(),
-    new GpuiWindowOptions
-    {
-        Title = "GPUI.NET Optional Editor",
-        Width = 1180,
-        Height = 760,
-    }
+    new WindowOptions { Title = "GPUI.NET Optional Editor", Size = new(1180, 760) }
 );
 application.Run();
 

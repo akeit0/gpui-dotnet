@@ -1,15 +1,14 @@
 using Gpui;
 
 var dark = args.Contains("--dark", StringComparer.Ordinal);
-var application = new GpuiApplication();
+var application = new Application();
 application.SetTheme(dark ? WanderThemes.Dark : WanderThemes.Light);
 application.OpenWindow(
     WanderShellView.Spec(),
-    new GpuiWindowOptions
+    new WindowOptions
     {
         Title = "Wander — Travel Journal",
-        Width = 430,
-        Height = 800,
+        Size = new(430, 800),
         TitleBarStyle = OperatingSystem.IsMacOS()
             ? WindowTitleBarStyle.System
             : WindowTitleBarStyle.Custom,

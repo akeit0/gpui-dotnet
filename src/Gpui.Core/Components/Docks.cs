@@ -122,12 +122,30 @@ public readonly struct DockController
         _utf8Key = utf8Key;
     }
 
-    /// <summary>True once this controller has been bound to a resource.</summary>
-    public bool IsBound => _utf8Key is not null;
+    public bool IsDefault => _owner is null;
+
+    /// <summary>The owning view is mounted. A command can still find its resource absent.</summary>
+    public bool IsAttached => _owner?.Runtime.IsMounted == true;
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryClosePanel(string panelId) =>
+        ControllerCommand.Try(
+            _owner,
+            this,
+            panelId,
+            static (target, arg) => target.ClosePanel(arg)
+        );
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TrySetRegionOpen(DockSide side, bool open) =>
+        ControllerCommand.Try(
+            _owner,
+            this,
+            (side, open),
+            static (target, arg) => target.SetRegionOpen(arg.side, arg.open)
+        );
 
     internal ReadOnlySpan<byte> Utf8KeySpan => _utf8Key;
-
-    public bool IsDefault => _owner is null;
 
     private string DebuggerView
     {

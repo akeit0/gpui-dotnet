@@ -10,7 +10,7 @@ internal sealed unsafe partial class ManagedSession : IViewRenderer
         ReferenceEqualityComparer.Instance;
 
     private readonly NativeRuntime _runtime;
-    private readonly GpuiApplication _application;
+    private readonly Application _application;
     private readonly ulong _sessionId;
     private readonly ConcurrentQueue<IngressWork> _ingress = new();
     private readonly HashSet<ViewBase> _attachedViews = new(ViewIdentity);
@@ -43,7 +43,7 @@ internal sealed unsafe partial class ManagedSession : IViewRenderer
 
     internal ManagedSession(
         NativeRuntime runtime,
-        GpuiApplication application,
+        Application application,
         ulong sessionId,
         View view
     )
@@ -56,7 +56,7 @@ internal sealed unsafe partial class ManagedSession : IViewRenderer
     }
 
     private RootViewDeclaration? _rootDeclaration;
-    private readonly GpuiWindow? _window;
+    private readonly Window? _window;
     private ViewBase? _rootView;
     internal ViewBase RootView
     {
@@ -66,10 +66,10 @@ internal sealed unsafe partial class ManagedSession : IViewRenderer
 
     internal ManagedSession(
         NativeRuntime runtime,
-        GpuiApplication application,
+        Application application,
         ulong sessionId,
         RootViewDeclaration declaration,
-        GpuiWindow window
+        Window window
     )
     {
         _runtime = runtime;

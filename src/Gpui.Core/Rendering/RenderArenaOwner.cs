@@ -164,10 +164,10 @@ public sealed unsafe class RenderArenaOwner : IDisposable
         return new RenderContext(this);
     }
 
-    internal RenderContext BeginRender(IViewRenderer views, ViewBase owner, GpuiTheme? theme = null)
+    internal RenderContext BeginRender(IViewRenderer views, ViewBase owner, Theme? theme = null)
     {
         BeginRenderCore();
-        return new RenderContext(this, views, owner, theme ?? GpuiTheme.Default);
+        return new RenderContext(this, views, owner, theme ?? Theme.Default);
     }
 
     private void BeginRenderCore()

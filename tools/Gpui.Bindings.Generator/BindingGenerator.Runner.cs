@@ -56,6 +56,7 @@ internal static partial class BindingGenerator
                 ["docs/SEMANTIC_IDS.md"] = GenerateIdReference(schema),
             };
 
+            GenerateApplicationCommands(root, outputs);
             var extensionManifestSource = File.ReadAllText(
                 Path.Combine(root, ExtensionManifestPath),
                 Encoding.UTF8

@@ -169,7 +169,7 @@ public sealed class GeneratorTests
             public static class Bootstrap
             {
                 public static void Open() =>
-                    new GpuiApplication().OpenWindow(HeaderView.Spec(new("Root")));
+                    new Application().OpenWindow(HeaderView.Spec(new("Root")));
             }
             """;
 

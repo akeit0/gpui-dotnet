@@ -6,9 +6,9 @@ internal sealed partial class SampleShellView : View
 {
     private SamplePage _page;
 
-    private readonly GpuiApplication Application;
-    private GpuiMenu[] MenuBar = [];
-    private readonly GpuiWindow Window;
+    private readonly Application Application;
+    private Menu[] MenuBar = [];
+    private readonly Window Window;
     private readonly Effect<NoProps> _menus;
 
     public SampleShellView(ViewConstruction construction)
@@ -22,7 +22,7 @@ internal sealed partial class SampleShellView : View
     private void InstallMenus(EffectScope scope, NoProps input)
     {
         MenuBar = CreateMenuBar(scope);
-        Application.SetMenuBar(MenuBar);
+        Application.Menus.Set(MenuBar);
         Invalidate();
     }
 
@@ -31,17 +31,16 @@ internal sealed partial class SampleShellView : View
         var application = Application;
         var window = application.OpenWindow(
             CompanionWindowView.Spec("Opened from the Windows gallery"),
-            new GpuiWindowOptions
+            new WindowOptions
             {
                 Title = "GPUI.NET Components — Opening",
-                Width = 800,
-                Height = 580,
+                Size = new(800, 580),
                 Activate = false,
             }
         );
         window.SetTitle($"GPUI.NET Companion — Window {window.Id}");
-        window.Resize(860, 620);
-        window.Activate();
+        window.Resize(new(860, 620));
+        window.Show();
     }
 
     private void OpenCustomTitleBarWindow()
@@ -49,28 +48,26 @@ internal sealed partial class SampleShellView : View
         var application = Application;
         var window = application.OpenWindow(
             CustomTitleBarWindowView.Spec(),
-            new GpuiWindowOptions
+            new WindowOptions
             {
                 Title = "GPUI.NET Custom Title Bar",
-                Width = 820,
-                Height = 560,
+                Size = new(820, 560),
                 TitleBarStyle = WindowTitleBarStyle.Custom,
             }
         );
         window.SetTitle($"GPUI.NET Custom Title Bar — Window {window.Id}");
     }
 
-    private void OpenWindowInState(WindowInitialState state)
+    private void OpenWindowInState(WindowState state)
     {
         Application.OpenWindow(
             CompanionWindowView.Spec(
                 $"Opened {state.ToString().ToLowerInvariant()} from the Windows gallery"
             ),
-            new GpuiWindowOptions
+            new WindowOptions
             {
                 Title = $"GPUI.NET {state}",
-                Width = 800,
-                Height = 580,
+                Size = new(800, 580),
                 InitialState = state,
             }
         );
@@ -80,13 +77,11 @@ internal sealed partial class SampleShellView : View
     {
         Application.OpenWindow(
             CompanionWindowView.Spec("Try resizing this window below 560 × 380."),
-            new GpuiWindowOptions
+            new WindowOptions
             {
                 Title = "GPUI.NET Minimum Size",
-                Width = 760,
-                Height = 520,
-                MinimumWidth = 560,
-                MinimumHeight = 380,
+                Size = new(760, 520),
+                MinimumSize = new(560, 380),
             }
         );
     }
@@ -100,7 +95,7 @@ internal sealed partial class SampleShellView : View
     {
         var application = Application;
         application.SetTheme(
-            application.Theme.Appearance == GpuiThemeAppearance.Dark
+            application.Theme.Appearance == ThemeAppearance.Dark
                 ? SampleThemes.Light
                 : SampleThemes.Dark
         );
@@ -189,7 +184,7 @@ internal sealed partial class SampleShellView : View
                     .Style(SampleStyles.Button(theme)),
                 ui.Button(
                         "toggle-theme",
-                        theme.Appearance == GpuiThemeAppearance.Dark ? "Light theme" : "Dark theme"
+                        theme.Appearance == ThemeAppearance.Dark ? "Light theme" : "Dark theme"
                     )
                     .OnClick(this, (view, _) => view.ToggleTheme())
                     .Style(SampleStyles.Button(theme, SampleButtonVariant.Primary))
@@ -207,105 +202,105 @@ internal sealed partial class SampleShellView : View
             .Width(Percent(100))
             .Grow()
             .Background(theme.Colors.Background);
-        return GpuiTitleBar.RenderWindow(ref ui, "GPUI.NET  /  Components"u8, MenuBar, gallery);
+        return TitleBar.RenderWindow(ref ui, "GPUI.NET  /  Components"u8, MenuBar, gallery);
     }
 
-    private GpuiMenu[] CreateMenuBar(EffectScope scope) =>
+    private Menu[] CreateMenuBar(EffectScope scope) =>
         [
-            new GpuiMenu(
+            new Menu(
                 "GPUI.NET",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "About GPUI.NET",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overview))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Toggle light/dark theme",
                     scope.Bind(this, static view => view.ToggleTheme())
                 ),
-                GpuiMenuItem.Separator(),
-                GpuiMenuItem.Command(
+                MenuItem.Separator(),
+                MenuItem.Command(
                     "Close window",
                     scope.Bind(this, static view => view.CloseWindow())
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "File",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "New window",
                     scope.Bind(this, static view => view.OpenNewWindow())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "New custom-title-bar window",
                     scope.Bind(this, static view => view.OpenCustomTitleBarWindow())
                 ),
-                GpuiMenuItem.Separator(),
-                GpuiMenuItem.Command(
+                MenuItem.Separator(),
+                MenuItem.Command(
                     "Close window",
                     scope.Bind(this, static view => view.CloseWindow())
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "View",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Scroll view",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overview))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Reactivity",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Reactivity))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Virtual list",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Activity))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Virtual table",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Tables))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Dock",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Dock))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Images",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Images))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Text",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Text))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Grid",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Grid))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Inputs",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Inputs))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Observers",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Observers))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Keyboard focus",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Focus))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Overlays + tooltips",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overlays))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Windows",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Windows))
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "Help",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "About GPUI.NET",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overview))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Open overlay gallery",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overlays))
                 )
@@ -417,15 +412,13 @@ internal sealed partial class SampleShellView : View
                                 ui.Button("open-maximized", "Open maximized")
                                     .OnClick(
                                         this,
-                                        (view, _) =>
-                                            view.OpenWindowInState(WindowInitialState.Maximized)
+                                        (view, _) => view.OpenWindowInState(WindowState.Maximized)
                                     )
                                     .Padding(Px(11)),
                                 ui.Button("open-fullscreen", "Open fullscreen")
                                     .OnClick(
                                         this,
-                                        (view, _) =>
-                                            view.OpenWindowInState(WindowInitialState.Fullscreen)
+                                        (view, _) => view.OpenWindowInState(WindowState.Fullscreen)
                                     )
                                     .Padding(Px(11)),
                                 ui.Button("open-minimum-size", "Open minimum size")

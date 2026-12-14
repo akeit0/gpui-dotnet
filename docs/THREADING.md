@@ -31,7 +31,12 @@ into the snapshot consumed by that native `ManagedView`.
 Native-to-managed render, acceptance, virtual-item, dynamic-frame, event, startup, window-open,
 and window-close callbacks originate from GPUI foreground work. Managed mounting, rendering, event-table access,
 reconciliation, and unmounting therefore stay serialized on that thread once a View is prepared.
-`GpuiApplication.Ready` fires on that thread after initial windows have opened. `Stopped` fires on
+Window presentation reads a cached observation from the GPUI thread. It can lag a queued
+activation or resize. A successful command means the queue accepted it. The owning view can
+retire between an `IsAttached` check and dispatch. Use a controller's `Try` operation when
+that race is expected.
+
+`Application.Ready` fires on that thread after initial windows have opened. `Stopped` fires on
 the thread selected to run GPUI after native return and managed cleanup, including when startup
 fails before a native application exists. If launching that thread itself fails, `Stopped` runs on
 the caller of `Run()`.
@@ -105,8 +110,16 @@ ordering point. Native calls run outside the model lock and enqueue work without
 GPUI thread; user callbacks are not part of successful enqueueing. Native closure or open failure
 retires the window and its root, including when a Close was already requested.
 The foreground command loop awaits each GPUI window creation before dequeuing the next
-command. Registration precedes the opened callback. Startup drains the initial queue
-before activating the application and reporting readiness.
+command. Registration precedes the opened callback. Startup captures the queue length when the startup
+callback returns. It drains exactly that many commands before activation and readiness.
+Commands submitted by an opened handler wait for the regular loop. Continuous submissions
+cannot indefinitely delay readiness. The queue holds 4096 commands including startup settings.
+Before attachment, managed code counts one slot for the theme, one per window, each queued
+window command and one each for a configured image budget, menu and tray. A tray request
+reserves a slot even before the host's capabilities are known. Replacing a setting reuses its
+slot. Closing a pending window releases its open request and all its queued commands.
+A full queue rejects the new call with `QueueFull` (status `-43`) and leaves the model intact.
+A native rejection during startup preserves the original command exception.
 
 | Operation | Thread contract |
 | --- | --- |

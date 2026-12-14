@@ -10,7 +10,7 @@ public sealed class HotReloadTests
     public void CoreAssemblyRegistersTheManagedMetadataUpdateHandler()
     {
         var handlers =
-            typeof(GpuiApplication).Assembly.GetCustomAttributes<MetadataUpdateHandlerAttribute>();
+            typeof(Application).Assembly.GetCustomAttributes<MetadataUpdateHandlerAttribute>();
 
         Assert.Contains(
             handlers,

@@ -91,7 +91,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [Fact]
     public void TaskBoardTooltipUsesTaskIdentityAndPreservesSelection()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Board.TaskBoardShellView.Spec();
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(

@@ -133,7 +133,7 @@ internal sealed partial class TripsView : View<TripsProps>
     private static Element TripCard(
         ref RenderContext ui,
         TripsView view,
-        GpuiTheme theme,
+        Theme theme,
         Trip trip,
         int index
     )
@@ -290,7 +290,7 @@ internal sealed partial class TripsView : View<TripsProps>
     private static Element StarButton(
         ref RenderContext ui,
         TripsView view,
-        GpuiTheme theme,
+        Theme theme,
         Trip trip,
         int stars
     ) =>

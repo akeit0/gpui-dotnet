@@ -7,22 +7,20 @@ var hostName =
     OperatingSystem.IsWindows() ? "gpui_dotnet_components.dll"
     : OperatingSystem.IsMacOS() ? "libgpui_dotnet_components.dylib"
     : "libgpui_dotnet_components.so";
-var application = new GpuiApplication(
-    new NativeRuntimeOptions
+var application = new Application(
+    new()
     {
-        LibraryPath = Path.Combine(AppContext.BaseDirectory, hostName),
-        Extensions = [ComponentsExtension.Requirement, EditorExtension.Requirement],
+        Runtime = new NativeRuntimeOptions
+        {
+            LibraryPath = Path.Combine(AppContext.BaseDirectory, hostName),
+            Extensions = [ComponentsExtension.Requirement, EditorExtension.Requirement],
+        },
+        Theme = Theme.CreateDefault(ThemeAppearance.Dark),
     }
 );
-application.SetTheme(GpuiTheme.CreateDefault(GpuiThemeAppearance.Dark));
 application.OpenWindow(
     ComponentsSampleView.Spec(),
-    new GpuiWindowOptions
-    {
-        Title = "GPUI.NET Components Extension",
-        Width = 980,
-        Height = 720,
-    }
+    new WindowOptions { Title = "GPUI.NET Components Extension", Size = new(980, 720) }
 );
 application.Run();
 
@@ -58,7 +56,7 @@ internal sealed partial class ComponentsSampleView : View
     private bool _reviewReady;
     private string _notes = "Review notes:\n- Check the attachment";
     private readonly ComponentTextareaController _textarea;
-    private readonly GpuiApplication _application;
+    private readonly Application _application;
     private readonly EditorController _editor;
     private readonly Effect<NoProps> _bootstrapEditor;
 
@@ -860,10 +858,10 @@ internal sealed partial class ComponentsSampleView : View
                                         {
                                             var app = view._application;
                                             app.SetTheme(
-                                                GpuiTheme.CreateDefault(
-                                                    app.Theme.Appearance == GpuiThemeAppearance.Dark
-                                                        ? GpuiThemeAppearance.Light
-                                                        : GpuiThemeAppearance.Dark
+                                                Theme.CreateDefault(
+                                                    app.Theme.Appearance == ThemeAppearance.Dark
+                                                        ? ThemeAppearance.Light
+                                                        : ThemeAppearance.Dark
                                                 )
                                             );
                                         },

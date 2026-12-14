@@ -6,7 +6,7 @@ internal sealed partial class CustomTitleBarWindowView : View
 {
     private int _localCount;
 
-    private readonly GpuiWindow Window;
+    private readonly Window Window;
 
     public CustomTitleBarWindowView(ViewConstruction construction)
         : base(construction) => Window = construction.Window;

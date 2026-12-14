@@ -2,10 +2,10 @@ using Gpui;
 
 internal static class SampleThemes
 {
-    internal static GpuiTheme Light { get; } =
+    internal static Theme Light { get; } =
         new(
             "Sample Light",
-            new GpuiThemeColors
+            new ThemeColors
             {
                 Background = Colors.Hex("#F1F5F9"),
                 SurfaceBackground = Colors.Hex("#FFFFFF"),
@@ -39,9 +39,8 @@ internal static class SampleThemes
                 Info = Colors.Hex("#1E40AF"),
                 InfoBackground = Colors.Hex("#DBEAFE"),
             },
-            GpuiThemeAppearance.Light
+            ThemeAppearance.Light
         );
 
-    internal static GpuiTheme Dark { get; } =
-        GpuiTheme.CreateDefault(GpuiThemeAppearance.Dark, "Sample Dark");
+    internal static Theme Dark { get; } = Theme.CreateDefault(ThemeAppearance.Dark, "Sample Dark");
 }

@@ -1,10 +1,10 @@
 namespace Gpui;
 
 /// <summary>A top-level menu in an application's native menu bar.</summary>
-public sealed class GpuiMenu
+public sealed class Menu
 {
     /// <summary>Creates a menu with the supplied title and ordered items.</summary>
-    public GpuiMenu(string title, params GpuiMenuItem[] items)
+    public Menu(string title, params MenuItem[] items)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(items);
@@ -21,16 +21,16 @@ public sealed class GpuiMenu
     public string Title { get; }
 
     /// <summary>The ordered items in this menu.</summary>
-    public IReadOnlyList<GpuiMenuItem> Items { get; }
+    public IReadOnlyList<MenuItem> Items { get; }
 
-    internal static void Validate(GpuiMenu menu, string parameterName)
+    internal static void Validate(Menu menu, string parameterName)
     {
         Validate([menu], parameterName);
     }
 
-    internal static void Validate(IReadOnlyList<GpuiMenu> menus, string parameterName)
+    internal static void Validate(IReadOnlyList<Menu> menus, string parameterName)
     {
-        var pending = new Stack<(GpuiMenu Menu, int Depth)>();
+        var pending = new Stack<(Menu Menu, int Depth)>();
         foreach (var menu in menus)
             pending.Push((menu, 1));
         long records = 0;
@@ -63,12 +63,12 @@ public sealed class GpuiMenu
     }
 }
 
-/// <summary>An action, separator, or submenu in a <see cref="GpuiMenu"/>.</summary>
-public sealed class GpuiMenuItem
+/// <summary>An action, separator, or submenu in a <see cref="Menu"/>.</summary>
+public sealed class MenuItem
 {
     private readonly Action<ViewBase, ClickEvent>? _eventCallback;
 
-    private GpuiMenuItem(string title, Action? callback, GpuiMenu? submenu, bool separator)
+    private MenuItem(string title, Action? callback, Menu? submenu, bool separator)
     {
         Title = title;
         Callback = callback;
@@ -78,21 +78,21 @@ public sealed class GpuiMenuItem
     }
 
     /// <summary>Creates a menu item that invokes <paramref name="callback"/> when selected.</summary>
-    public static GpuiMenuItem Command(string title, Action callback)
+    public static MenuItem Command(string title, Action callback)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(callback);
-        return new GpuiMenuItem(title, callback, null, separator: false);
+        return new MenuItem(title, callback, null, separator: false);
     }
 
     /// <summary>Creates a separator between menu items.</summary>
-    public static GpuiMenuItem Separator() => new(string.Empty, null, null, separator: true);
+    public static MenuItem Separator() => new(string.Empty, null, null, separator: true);
 
     /// <summary>Creates a nested submenu.</summary>
-    public static GpuiMenuItem Submenu(GpuiMenu menu)
+    public static MenuItem Submenu(Menu menu)
     {
         ArgumentNullException.ThrowIfNull(menu);
-        return new GpuiMenuItem(menu.Title, null, menu, separator: false);
+        return new MenuItem(menu.Title, null, menu, separator: false);
     }
 
     /// <summary>The displayed title. Separators have an empty title.</summary>
@@ -102,7 +102,7 @@ public sealed class GpuiMenuItem
     public bool IsSeparator { get; }
 
     internal Action? Callback { get; }
-    internal GpuiMenu? NestedMenu { get; }
+    internal Menu? NestedMenu { get; }
 
     internal Action<ViewBase, ClickEvent> EventCallback =>
         _eventCallback

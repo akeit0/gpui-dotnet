@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('win-x64', 'linux-x64', 'osx-x64', 'osx-arm64')]
+    [ValidateSet('win-x64', 'linux-x64', 'osx-arm64')]
     [string] $Rid,
 
     [Parameter(Mandatory = $true)]

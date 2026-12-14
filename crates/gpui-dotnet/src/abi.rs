@@ -1,6 +1,6 @@
 use std::mem::size_of;
 
-pub const ABI_VERSION: u32 = 12;
+pub const ABI_VERSION: u32 = 13;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,16 +118,13 @@ pub struct NativeControlEvent {
 #[derive(Clone, Copy)]
 pub struct NativeApplicationCommand {
     pub window_id: u64,
+    pub generation: u64,
+    pub payload: *const u8,
+    pub payload_length: i32,
     pub command: u16,
     pub flags: u16,
-    pub reserved: u32,
-    pub title: *const u8,
-    pub title_length: i32,
-    pub reserved2: u32,
-    pub left: f32,
-    pub top: f32,
-    pub width: f32,
-    pub height: f32,
+    pub payload_version: u16,
+    pub reserved: u16,
 }
 
 #[repr(C)]
@@ -168,36 +165,17 @@ pub struct NativeImageCacheBudget {
 }
 
 pub const IMAGE_CACHE_BUDGET_VERSION: u32 = 1;
-pub const IMAGE_CACHE_BUDGET_COMMAND: u16 = 10;
-pub const IMAGE_EVICT_COMMAND: u16 = 11;
-
-/// Validates an image-cache budget command record and copies out the budget. Pure so the
-/// contract is unit-testable without a running application; the entry point only enqueues.
-pub fn parse_image_cache_budget(command: &NativeApplicationCommand) -> Result<(u64, u64), i32> {
-    let payload_valid = command.window_id == 0
-        && command.command == IMAGE_CACHE_BUDGET_COMMAND
-        && command.flags == 0
-        && command.reserved == 0
-        && command.reserved2 == 0
-        && command.left == 0.0
-        && command.top == 0.0
-        && command.width == 0.0
-        && command.height == 0.0
-        && command.title_length == size_of::<NativeImageCacheBudget>() as i32
-        && !command.title.is_null();
-    if !payload_valid {
+pub(crate) fn parse_image_cache_budget(bytes: &[u8]) -> Result<(u64, u64), i32> {
+    if bytes.len() != 24
+        || bytes[..4] != IMAGE_CACHE_BUDGET_VERSION.to_le_bytes()
+        || bytes[4..8] != [0; 4]
+    {
         return Err(-62);
     }
-    let payload = unsafe {
-        command
-            .title
-            .cast::<NativeImageCacheBudget>()
-            .read_unaligned()
-    };
-    if payload.version != IMAGE_CACHE_BUDGET_VERSION || payload.reserved != 0 {
-        return Err(-62);
-    }
-    Ok((payload.max_bytes, payload.max_entries))
+    Ok((
+        u64::from_le_bytes(bytes[8..16].try_into().unwrap()),
+        u64::from_le_bytes(bytes[16..].try_into().unwrap()),
+    ))
 }
 
 #[repr(C)]
@@ -238,7 +216,7 @@ pub type ManagedWindowOpenedFn = unsafe extern "C" fn(u64, u64) -> i32;
 pub type ManagedWindowPlacementFn =
     unsafe extern "C" fn(u64, u64, *const NativeWindowPlacement) -> i32;
 pub type ManagedMenuActionFn = unsafe extern "C" fn(u64, u64) -> i32;
-pub type ManagedMenuAppliedFn = unsafe extern "C" fn(u64, u64) -> i32;
+pub type ManagedMenuAppliedFn = unsafe extern "C" fn(u64, u16, u64) -> i32;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -315,10 +293,10 @@ mod tests {
         assert_eq!(std::mem::size_of::<NativeArtifactKey>(), 16);
         assert_eq!(std::mem::offset_of!(NativeArtifactKey, artifact), 8);
         assert_eq!(
-            std::mem::offset_of!(GpuiDotnetApiV3, invalidate_artifacts),
+            std::mem::offset_of!(NativeApi, invalidate_artifacts),
             16 + 8 * pointer_size
         );
-        assert_eq!(ABI_VERSION, 12);
+        assert_eq!(ABI_VERSION, 13);
     }
 
     #[test]
@@ -332,84 +310,38 @@ mod tests {
             16
         );
         assert_eq!(IMAGE_CACHE_BUDGET_VERSION, 1);
-        assert_eq!(IMAGE_CACHE_BUDGET_COMMAND, 10);
-    }
-
-    fn budget_command(payload: &NativeImageCacheBudget) -> NativeApplicationCommand {
-        NativeApplicationCommand {
-            window_id: 0,
-            command: IMAGE_CACHE_BUDGET_COMMAND,
-            flags: 0,
-            reserved: 0,
-            title: (payload as *const NativeImageCacheBudget).cast::<u8>(),
-            title_length: size_of::<NativeImageCacheBudget>() as i32,
-            reserved2: 0,
-            left: 0.0,
-            top: 0.0,
-            width: 0.0,
-            height: 0.0,
-        }
     }
 
     #[test]
-    fn image_cache_budget_accepts_any_u64_pair() {
-        for (max_bytes, max_entries) in [(0, 0), (100 << 20, 64), (u64::MAX, u64::MAX)] {
-            let payload = NativeImageCacheBudget {
-                version: IMAGE_CACHE_BUDGET_VERSION,
-                reserved: 0,
-                max_bytes,
-                max_entries,
-            };
-            assert_eq!(
-                parse_image_cache_budget(&budget_command(&payload)),
-                Ok((max_bytes, max_entries))
-            );
-        }
+    fn budget_checks_version_reserved_and_size() {
+        let mut b = [0; 24];
+        b[0] = 1;
+        b[8..].fill(255);
+        assert_eq!(parse_image_cache_budget(&b), Ok((u64::MAX, u64::MAX)));
+        assert!(parse_image_cache_budget(&b[..23]).is_err());
+        b[0] = 2;
+        assert!(parse_image_cache_budget(&b).is_err());
+        b[0] = 1;
+        b[4] = 1;
+        assert!(parse_image_cache_budget(&b).is_err());
     }
 
     #[test]
-    fn image_cache_budget_rejects_malformed_records() {
-        let payload = NativeImageCacheBudget {
-            version: IMAGE_CACHE_BUDGET_VERSION,
-            reserved: 0,
-            max_bytes: 1,
-            max_entries: 1,
-        };
-        let command = budget_command(&payload);
-        // Wrong command id, scoped window, flags, reserved words, geometry, size, version.
-        let mutators: [fn(&mut NativeApplicationCommand); 7] = [
-            |command: &mut NativeApplicationCommand| command.command = 8,
-            |command: &mut NativeApplicationCommand| command.window_id = 7,
-            |command: &mut NativeApplicationCommand| command.flags = 1,
-            |command: &mut NativeApplicationCommand| command.reserved = 1,
-            |command: &mut NativeApplicationCommand| command.reserved2 = 1,
-            |command: &mut NativeApplicationCommand| command.width = 1.0,
-            |command: &mut NativeApplicationCommand| command.title_length -= 1,
-        ];
-        for (index, mutate) in mutators.into_iter().enumerate() {
-            let mut probe = command;
-            mutate(&mut probe);
-            assert_eq!(
-                parse_image_cache_budget(&probe),
-                Err(-62),
-                "mutator {index}"
-            );
-        }
-        let mut bad_version = payload;
-        bad_version.version += 1;
+    fn command_layout_matches_managed() {
+        assert_eq!(size_of::<NativeApi>(), 104);
+        assert_eq!(std::mem::offset_of!(NativeApi, capabilities), 88);
+        assert_eq!(std::mem::offset_of!(NativeApi, window_presentation), 96);
+        assert_eq!(size_of::<NativeApplicationCommand>(), 40);
+        assert_eq!(std::mem::offset_of!(NativeApplicationCommand, payload), 16);
+        assert_eq!(std::mem::offset_of!(NativeApplicationCommand, command), 28);
         assert_eq!(
-            parse_image_cache_budget(&budget_command(&bad_version)),
-            Err(-62)
-        );
-        let mut bad_reserved = payload;
-        bad_reserved.reserved = 1;
-        assert_eq!(
-            parse_image_cache_budget(&budget_command(&bad_reserved)),
-            Err(-62)
+            std::mem::offset_of!(NativeApplicationCommand, payload_version),
+            32
         );
     }
 }
 
+pub type WindowPresentationFn = unsafe extern "C" fn(u64) -> u32;
 pub type ValidateRenderFn = unsafe extern "C" fn(*const RenderArena, u32) -> i32;
 pub type RunApplicationFn = unsafe extern "C" fn(u64, *const ManagedCallbacks) -> i32;
 pub type NotifyViewFn = unsafe extern "C" fn(u64) -> i32;
@@ -423,7 +355,7 @@ pub type DispatchApplicationMenuFn = unsafe extern "C" fn(u64, *const NativeMenu
 pub type SupportsExtensionFn = unsafe extern "C" fn(*const u8, i32, u32, u64) -> i32;
 
 #[repr(C)]
-pub struct GpuiDotnetApiV3 {
+pub struct NativeApi {
     pub struct_size: u32,
     pub abi_version: u32,
     pub schema_hash: u64,
@@ -436,9 +368,11 @@ pub struct GpuiDotnetApiV3 {
     pub supports_extension: Option<SupportsExtensionFn>,
     pub dispatch_extension_command: Option<DispatchExtensionCommandFn>,
     pub invalidate_artifacts: Option<InvalidateArtifactsFn>,
+    pub capabilities: u64,
+    pub window_presentation: Option<WindowPresentationFn>,
 }
 
-impl GpuiDotnetApiV3 {
+impl NativeApi {
     pub const fn struct_size() -> u32 {
         size_of::<Self>() as u32
     }

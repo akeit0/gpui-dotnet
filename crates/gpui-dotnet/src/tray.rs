@@ -14,6 +14,12 @@ mod unsupported {
     }
     pub(crate) fn remember_hidden(_: u64, _: &gpui::Window) {}
     pub(crate) fn restore(_: u64) {}
+    pub(crate) fn minimize_hidden(_: u64) -> bool {
+        false
+    }
+    pub(crate) fn toggle_hidden_maximize(_: u64) -> bool {
+        false
+    }
     pub(crate) fn forget(_: u64) {}
     pub(crate) fn remove() {}
     pub(crate) fn install(
@@ -35,8 +41,6 @@ impl Drop for Session {
     }
 }
 
-pub(crate) const INSTALL_COMMAND: u16 = 20;
-pub(crate) const REMOVE_COMMAND: u16 = 21;
 const PAYLOAD_VERSION: u32 = 1;
 
 pub(crate) const MAX_BYTES: usize = 1 << 20;

@@ -34,7 +34,6 @@ schema, and the native ABI may change before a stable release.
 | Platform | Runtime identifier | Release validation |
 | --- | --- | --- |
 | Windows x64 | `win-x64` | Native build plus clean consumer restore/build; Common Controls v6 manifest required by the consuming executable. |
-| macOS x64 | `osx-x64` | Native build plus clean package consumer run; system title bar, traffic lights, and global menu are the default. |
 | macOS ARM64 | `osx-arm64` | Native build plus clean package consumer run; managed title/menu composition can be forced. |
 | Linux x64 | `linux-x64` | Native build plus clean package consumer run; install GPUI's desktop dependencies on the target distribution. |
 
@@ -52,7 +51,7 @@ require a rebuild or restart.
 - Rust and Cargo (CI uses Rust 1.100.1)
 - the platform prerequisites required by GPUI
 
-The repository contains native package targets for `win-x64`, `osx-x64`, `osx-arm64`, and
+The repository contains native package targets for `win-x64`, `osx-arm64`, and
 `linux-x64`. Windows and macOS are the actively exercised desktop environments. macOS builds use
 GPUI runtime shaders, so the Apple command-line development tools are sufficient for shader
 compilation.
@@ -133,15 +132,13 @@ runtime identifier. The standalone package page is documented in
 using Gpui;
 using static Gpui.Units;
 
-var application = new GpuiApplication();
-application.SetTheme(GpuiTheme.CreateDefault(GpuiThemeAppearance.Dark));
+var application = new Application(new() { Theme = Theme.CreateDefault(ThemeAppearance.Dark) });
 application.OpenWindow(
     MainView.Spec(),
-    new GpuiWindowOptions
+    new WindowOptions
     {
         Title = "Hello GPUI.NET",
-        Width = 900,
-        Height = 600,
+        Size = new(900, 600),
     }
 );
 application.Run();
@@ -256,7 +253,7 @@ Every render context exposes the active application theme through `ui.Theme`. A 
 defined in code or loaded from direct or Zed-style JSON:
 
 ```csharp
-application.SetTheme(GpuiTheme.LoadJson("theme.json"));
+application.SetTheme(Theme.LoadJson("theme.json"));
 
 var card = ui.VStack(content)
     .Background(ui.Theme.Colors.SurfaceBackground)
@@ -275,50 +272,52 @@ component boundaries, and the upstream limitation on contextual roles.
 
 ## Windows, title bars, and menus
 
-One `GpuiApplication` owns one native event loop and any number of independent windows. Each
+This release requires a matching ABI 13 native host. See the [migration guide](docs/API_MIGRATION.md)
+for application services, controller lifetimes, window options and native error handling.
+
+One `Application` owns one native event loop and any number of independent windows. Each
 window has its own root view tree, retained resources, render snapshots, and failure boundary.
 
 ```csharp
 var window = application.OpenWindow(
     DocumentView.Spec(),
-    new GpuiWindowOptions
+    new WindowOptions
     {
         Title = "Document",
         TitleBarStyle = WindowTitleBarStyle.System,
     }
 );
 
-// Later, after the native window opens:
 window.SetTitle("Renamed document");
-window.Resize(1000, 720);
-window.Activate();
+window.Resize(new(1000, 720));
+window.Show();
 ```
 
-Window commands such as `ToggleFullscreen()` and `ToggleMaximize()` act on an already-open
-native window.
+Window commands are accepted from creation until close and apply in call order once the window
+opens. Before `Run`, `Show()`, `SetTitle()` and `Resize()` change the window's open request.
 
-`window.ShowToast(new GpuiToast("save", "File saved"))` posts a window notification. Posting the
+`window.ShowToast(new Toast("save", "File saved"))` posts a window notification. Posting the
 same ID replaces it; `DismissToast(id)` and `ClearToasts()` close notifications without changing
 the managed View snapshot. The [sample](samples/Gpui.Sample/README.md) has interactive controls.
 
 `WindowTitleBarStyle` supports `System`, `Custom`, and `Hidden`. Custom title bars use semantic
 `WindowControlArea` regions for native drag, minimize, maximize, and close behavior.
-Set `GpuiWindowOptions.InitialState` to `Maximized` or `Fullscreen` to open in that native state;
-`Width`, `Height`, `Left`, and `Top` remain the restore bounds.
-Set `MinimumWidth` and `MinimumHeight` together to request a native minimum window size.
-After a window closes, `GpuiWindow.FinalPlacement` supplies its last normal bounds and final
+Set `WindowOptions.InitialState` to `Maximized` or `Fullscreen` to open in that native state;
+`Size` and `Position` supply the restore bounds. Set `MinimumSize` for a resizable window
+or use `Resizable = false` for a fixed window.
+After a window closes, `Window.FinalPlacement` supplies its last normal bounds and final
 native state for application-owned persistence. A failed open leaves this value null.
-`GpuiWindow.Opened` and `Closed` and the corresponding `GpuiApplication.WindowOpened` and
+`Window.Opened` and `Closed` and the corresponding `Application.WindowOpened` and
 `WindowClosed` events report native window creation and post-teardown closure on the application
 thread. Window events run before their application-wide counterparts. A pending window canceled
 before native creation emits neither event.
-`GpuiApplication.Ready` runs after native initialization and initial window creation;
+`Application.Ready` runs after native initialization and initial window creation;
 `Stopped` runs after `Run()` has finished native and managed cleanup, including failure paths.
 `Ready` uses the GPUI thread; `Stopped` uses the Run execution thread, or the caller if launching
 that thread fails. `IsReady` reflects the active interval.
 
-Declare application commands once with `GpuiMenu[]`. macOS installs them in the global native menu
-bar. `GpuiTitleBar.RenderWindow` uses the same definitions for a minimal managed menu/title bar on
+Declare application commands once with `Menu[]`. macOS installs them in the global native menu
+bar. `TitleBar.RenderWindow` uses the same definitions for a minimal managed menu/title bar on
 Windows and Linux; macOS keeps its system title bar unless `forceManagedMenuOnMac` is requested.
 The helper is optional—applications may compose `PopoverMenu`, buttons, and control regions
 manually.

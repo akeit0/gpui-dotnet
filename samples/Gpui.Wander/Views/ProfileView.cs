@@ -28,7 +28,7 @@ internal sealed partial class ProfileView : View<ProfileProps>
     private readonly Effect<ProfileProps> _watch;
     private readonly Effect<ProfileInput> _sync;
     private ProfileInput? _synced;
-    private readonly GpuiApplication _application;
+    private readonly Application _application;
     private InputController _name;
     private InputController _bio;
     private SliderController _goal;
@@ -178,11 +178,11 @@ internal sealed partial class ProfileView : View<ProfileProps>
                     .Gap(Px(6)),
                 ui.HStack(
                         ui.Radio("profile-light", ui.Text("Light"))
-                            .Checked(theme.Appearance == GpuiThemeAppearance.Light)
+                            .Checked(theme.Appearance == ThemeAppearance.Light)
                             .OnClick(this, static (view, _) => view.SetLight())
                             .Padding(Px(8)),
                         ui.Radio("profile-dark", ui.Text("Dark"))
-                            .Checked(theme.Appearance == GpuiThemeAppearance.Dark)
+                            .Checked(theme.Appearance == ThemeAppearance.Dark)
                             .OnClick(this, static (view, _) => view.SetDark())
                             .Padding(Px(8))
                     )

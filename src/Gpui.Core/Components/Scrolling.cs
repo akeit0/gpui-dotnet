@@ -77,12 +77,37 @@ public readonly struct ScrollController
         _utf8Key = utf8Key;
     }
 
-    /// <summary>True once this controller has been bound to a resource.</summary>
-    public bool IsBound => _utf8Key is not null;
+    public bool IsDefault => _owner is null;
+
+    /// <summary>The owning view is mounted. A command can still find its resource absent.</summary>
+    public bool IsAttached => _owner?.Runtime.IsMounted == true;
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryScrollTo(float x, float y) =>
+        ControllerCommand.Try(
+            _owner,
+            this,
+            (x, y),
+            static (target, arg) => target.ScrollTo(arg.x, arg.y)
+        );
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryScrollToTop() =>
+        ControllerCommand.Try(_owner, this, 0, static (target, _) => target.ScrollToTop());
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryScrollToBottom() =>
+        ControllerCommand.Try(_owner, this, 0, static (target, _) => target.ScrollToBottom());
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryScrollToLeft() =>
+        ControllerCommand.Try(_owner, this, 0, static (target, _) => target.ScrollToLeft());
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryScrollToRight() =>
+        ControllerCommand.Try(_owner, this, 0, static (target, _) => target.ScrollToRight());
 
     internal ReadOnlySpan<byte> Utf8KeySpan => _utf8Key;
-
-    public bool IsDefault => _owner is null;
 
     private string DebuggerView
     {

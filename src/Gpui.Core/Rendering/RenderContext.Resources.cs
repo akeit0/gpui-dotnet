@@ -28,7 +28,7 @@ public readonly unsafe ref partial struct RenderContext
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private InputController BindAutoController(ref InputController controller)
     {
-        if (controller.IsBound)
+        if (!controller.IsDefault)
         {
             return controller;
         }
@@ -43,7 +43,7 @@ public readonly unsafe ref partial struct RenderContext
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ScrollController BindAutoController(ref ScrollController controller)
     {
-        if (controller.IsBound)
+        if (!controller.IsDefault)
         {
             return controller;
         }
@@ -58,7 +58,7 @@ public readonly unsafe ref partial struct RenderContext
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ListController BindAutoController(ref ListController controller)
     {
-        if (controller.IsBound)
+        if (!controller.IsDefault)
         {
             return controller;
         }
@@ -73,7 +73,7 @@ public readonly unsafe ref partial struct RenderContext
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private SliderController BindAutoController(ref SliderController controller)
     {
-        if (controller.IsBound)
+        if (!controller.IsDefault)
         {
             return controller;
         }

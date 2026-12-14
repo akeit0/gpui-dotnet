@@ -24,7 +24,6 @@
         <None Include="$(RepositoryRoot)/NUGET_README.md" Pack="true" PackagePath="\" />
         <ProjectReference Include="Gpui.Native.win-x64.csproj" TreatAsPackageReference="true" />
         <ProjectReference Include="Gpui.Native.linux-x64.csproj" TreatAsPackageReference="true" />
-        <ProjectReference Include="Gpui.Native.osx-x64.csproj" TreatAsPackageReference="true" />
         <ProjectReference Include="Gpui.Native.osx-arm64.csproj" TreatAsPackageReference="true" />
     </ItemGroup>
 </Project>

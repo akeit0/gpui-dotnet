@@ -138,9 +138,7 @@ projects with `GpuiNativePrebuilt=true`. That property skips native compilation 
 native library copying; it requires current generated bindings and host libraries for the selected
 native profile. Ordinary builds continue to invoke Cargo for dependency freshness.
 
-Intel macOS validates the core/default native host and builds the managed test project, including
-its referenced application samples. It skips the optional editor native host and editor sample;
-Windows, Linux, and ARM macOS retain full workspace and solution coverage.
+Windows x64, Linux x64 and macOS ARM64 validate the full native workspace and managed solution.
 
 Use the smallest relevant tests while iterating, then run the full local checks:
 

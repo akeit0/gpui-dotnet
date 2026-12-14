@@ -15,7 +15,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [InlineData("ctx-delete")]
     public void TaskBoardContextMenuActsOnClickedTaskAndPreservesSelection(string action)
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Board.TaskBoardShellView.Spec();
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -101,7 +101,7 @@ public sealed unsafe partial class RuntimeExecutionTests
             switch (action)
             {
                 case "ctx-open":
-                    var windows = PrivateSampleField<Dictionary<ulong, GpuiWindow>>(
+                    var windows = PrivateSampleField<Dictionary<ulong, Window>>(
                         application,
                         "_windows"
                     );

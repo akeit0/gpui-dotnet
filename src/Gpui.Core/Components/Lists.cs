@@ -218,12 +218,43 @@ public readonly struct ListController
         _utf8Key = utf8Key.ToArray();
     }
 
-    /// <summary>True once this controller has been bound to a resource.</summary>
-    public bool IsBound => _utf8Key is not null;
+    public bool IsDefault => _owner is null;
+
+    /// <summary>The owning view is mounted. A command can still find its resource absent.</summary>
+    public bool IsAttached => _owner?.Runtime.IsMounted == true;
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryScrollToItem(int index) =>
+        ControllerCommand.Try(
+            _owner,
+            this,
+            index,
+            static (target, arg) => target.ScrollToItem(arg)
+        );
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryRefresh(int start, int count) =>
+        ControllerCommand.Try(
+            _owner,
+            this,
+            (start, count),
+            static (target, arg) => target.Refresh(arg.start, arg.count)
+        );
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryReset(int itemCount) =>
+        ControllerCommand.Try(_owner, this, itemCount, static (target, arg) => target.Reset(arg));
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TrySplice(int start, int removedCount, int insertedCount) =>
+        ControllerCommand.Try(
+            _owner,
+            this,
+            (start, removedCount, insertedCount),
+            static (target, arg) => target.Splice(arg.start, arg.removedCount, arg.insertedCount)
+        );
 
     internal ReadOnlySpan<byte> Utf8KeySpan => _utf8Key;
-
-    public bool IsDefault => _owner is null;
 
     public void ScrollToItem(int index)
     {

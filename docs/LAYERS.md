@@ -1,7 +1,7 @@
 # Deferred layers and window chrome
 
 Window toasts are hosted by the native window rather than declared inside a View snapshot.
-`GpuiWindow.ShowToast` uses a stable ID to replace a previous toast, and `DismissToast` or
+`Window.ShowToast` uses a stable ID to replace a previous toast, and `DismissToast` or
 `ClearToasts` begins dismissal. The native host keeps at most three active toasts visible, preserves
 newer ordering, pauses timeouts while the stack is hovered, and handles entry/exit transitions.
 Posting a toast does not steal focus. Its text and timeout come from C#; background, border, and
@@ -99,7 +99,7 @@ deliver it.
 `WindowControlArea` marks Div or Button nodes as native Drag, Minimize, Maximize, or Close regions.
 These are hit-test semantics, not managed click callbacks.
 
-`GpuiTitleBar.RenderWindow` is a managed composition that consumes `GpuiMenu[]`. It preserves the
+`TitleBar.RenderWindow` is a managed composition that consumes `Menu[]`. It preserves the
 native macOS title/menu path by default and supplies minimal managed menus and window controls where
 app-side chrome is appropriate. Applications may force the managed macOS path or build title bars
 manually from the same primitives.

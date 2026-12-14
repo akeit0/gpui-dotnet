@@ -38,7 +38,7 @@ internal readonly record struct SampleCollectionItemStyle(
             .BorderWidth(Px(1));
 }
 
-internal readonly record struct SampleTableRowStyle(GpuiTheme Theme, bool Selected)
+internal readonly record struct SampleTableRowStyle(Theme Theme, bool Selected)
     : IGpuiElementStyle<DivTag>
 {
     public Element<DivTag> Apply(Element<DivTag> row) =>
@@ -51,7 +51,7 @@ internal readonly record struct SampleTableRowStyle(GpuiTheme Theme, bool Select
             .PaddingY(Px(8));
 }
 
-internal readonly record struct SampleInputStyle(GpuiTheme Theme, bool Invalid)
+internal readonly record struct SampleInputStyle(Theme Theme, bool Invalid)
     : IGpuiElementStyle<InputTag>
 {
     public Element<InputTag> Apply(Element<InputTag> input)
@@ -67,7 +67,7 @@ internal readonly record struct SampleInputStyle(GpuiTheme Theme, bool Invalid)
     }
 }
 
-internal readonly record struct SampleTableStyle(GpuiTheme Theme) : IGpuiElementStyle<TableTag>
+internal readonly record struct SampleTableStyle(Theme Theme) : IGpuiElementStyle<TableTag>
 {
     public Element<TableTag> Apply(Element<TableTag> table) =>
         table
@@ -80,7 +80,7 @@ internal readonly record struct SampleTableStyle(GpuiTheme Theme) : IGpuiElement
             .HeaderBorderColor(Theme.Colors.BorderFocused);
 }
 
-internal readonly record struct SampleSliderStyle(GpuiTheme Theme) : IGpuiElementStyle<SliderTag>
+internal readonly record struct SampleSliderStyle(Theme Theme) : IGpuiElementStyle<SliderTag>
 {
     public Element<SliderTag> Apply(Element<SliderTag> slider) =>
         slider
@@ -92,17 +92,17 @@ internal readonly record struct SampleSliderStyle(GpuiTheme Theme) : IGpuiElemen
 
 internal static class SampleStyles
 {
-    internal static SampleTableStyle Table(GpuiTheme theme) => new(theme);
+    internal static SampleTableStyle Table(Theme theme) => new(theme);
 
-    internal static SampleSliderStyle Slider(GpuiTheme theme) => new(theme);
+    internal static SampleSliderStyle Slider(Theme theme) => new(theme);
 
-    internal static SampleTableRowStyle TableRow(GpuiTheme theme, bool selected) =>
+    internal static SampleTableRowStyle TableRow(Theme theme, bool selected) =>
         new(theme, selected);
 
-    internal static SampleInputStyle Input(GpuiTheme theme, bool invalid = false) =>
+    internal static SampleInputStyle Input(Theme theme, bool invalid = false) =>
         new(theme, invalid);
 
-    internal static SampleButtonStyle TableHeader(GpuiTheme theme) =>
+    internal static SampleButtonStyle TableHeader(Theme theme) =>
         new(
             new(
                 new(new Color(0), theme.Colors.Info),
@@ -114,7 +114,7 @@ internal static class SampleStyles
             Px(4)
         );
 
-    internal static SampleCollectionItemStyle CollectionItem(GpuiTheme theme, bool selected)
+    internal static SampleCollectionItemStyle CollectionItem(Theme theme, bool selected)
     {
         var colors = theme.Colors;
         return new(
@@ -126,7 +126,7 @@ internal static class SampleStyles
     }
 
     internal static SampleButtonStyle Button(
-        GpuiTheme theme,
+        Theme theme,
         SampleButtonVariant variant = SampleButtonVariant.Standard,
         bool selected = false
     )

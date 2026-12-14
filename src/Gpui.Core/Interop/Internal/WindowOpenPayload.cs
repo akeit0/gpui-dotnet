@@ -5,24 +5,19 @@ namespace Gpui.Interop.Internal;
 
 internal static class WindowOpenPayload
 {
-    private const int HeaderSize = 20;
     internal const int MaxTitleBytes = 4096;
 
-    internal static byte[] Encode(string title, float minimumWidth, float minimumHeight)
+    internal static byte[] Encode(GpuiWindowSnapshot window)
     {
-        var titleBytes = Encoding.UTF8.GetBytes(title);
-        if (titleBytes.Length is < 1 or > MaxTitleBytes)
-            throw new ArgumentException(
-                "Window title must contain 1–4096 UTF-8 bytes.",
-                nameof(title)
-            );
-
-        var payload = new byte[HeaderSize + titleBytes.Length];
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0, 4), 1);
-        BinaryPrimitives.WriteSingleLittleEndian(payload.AsSpan(4, 4), minimumWidth);
-        BinaryPrimitives.WriteSingleLittleEndian(payload.AsSpan(8, 4), minimumHeight);
-        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(12, 4), (uint)titleBytes.Length);
-        titleBytes.CopyTo(payload.AsSpan(HeaderSize));
-        return payload;
+        WindowOptions.ValidateTitle(window.Title);
+        var bytes = new byte[24 + Encoding.UTF8.GetByteCount(window.Title)];
+        BinaryPrimitives.WriteSingleLittleEndian(bytes, window.Width);
+        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(4), window.Height);
+        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(8), window.Left ?? 0);
+        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(12), window.Top ?? 0);
+        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(16), window.MinimumWidth ?? 0);
+        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(20), window.MinimumHeight ?? 0);
+        Encoding.UTF8.GetBytes(window.Title, bytes.AsSpan(24));
+        return bytes;
     }
 }

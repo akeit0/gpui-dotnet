@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Gpui;
 
-[JsonSerializable(typeof(GpuiWindowPlacement))]
+[JsonSerializable(typeof(WindowPlacement))]
 internal partial class WindowPlacementJsonContext : JsonSerializerContext { }
 
 internal static class WindowPlacementStore
@@ -13,23 +13,23 @@ internal static class WindowPlacementStore
         "window-placement.json"
     );
 
-    internal static GpuiWindowPlacement? Load()
+    internal static WindowPlacement? Load()
     {
         if (!File.Exists(PathName))
             return null;
         try
         {
-            var placement = JsonSerializer.Deserialize<GpuiWindowPlacement>(
+            var placement = JsonSerializer.Deserialize<WindowPlacement>(
                 File.ReadAllText(PathName),
-                WindowPlacementJsonContext.Default.GpuiWindowPlacement
+                WindowPlacementJsonContext.Default.WindowPlacement
             );
             if (
-                float.IsFinite(placement.Left)
-                && float.IsFinite(placement.Top)
-                && float.IsFinite(placement.Width)
-                && float.IsFinite(placement.Height)
-                && placement.Width > 0
-                && placement.Height > 0
+                float.IsFinite(placement.Position.Left)
+                && float.IsFinite(placement.Position.Top)
+                && float.IsFinite(placement.Size.Width)
+                && float.IsFinite(placement.Size.Height)
+                && placement.Size.Width > 0
+                && placement.Size.Height > 0
                 && Enum.IsDefined(placement.State)
             )
                 return placement;
@@ -45,15 +45,12 @@ internal static class WindowPlacementStore
         return null;
     }
 
-    internal static void Save(GpuiWindowPlacement placement)
+    internal static void Save(WindowPlacement placement)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
         File.WriteAllText(
             PathName,
-            JsonSerializer.Serialize(
-                placement,
-                WindowPlacementJsonContext.Default.GpuiWindowPlacement
-            )
+            JsonSerializer.Serialize(placement, WindowPlacementJsonContext.Default.WindowPlacement)
         );
     }
 }

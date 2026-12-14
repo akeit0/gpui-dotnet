@@ -12,7 +12,7 @@ internal static class WindowToastPayload
     private const uint DefaultTimeoutMilliseconds = 5000;
     private const uint MaxTimeoutMilliseconds = 86_400_000;
 
-    internal static byte[] Encode(GpuiToast toast)
+    internal static byte[] Encode(Toast toast)
     {
         ArgumentNullException.ThrowIfNull(toast);
         var id = Encoding.UTF8.GetBytes(
@@ -38,17 +38,15 @@ internal static class WindowToastPayload
         var timeout = DefaultTimeoutMilliseconds;
         if (toast.Timeout is { } requested)
         {
-            var milliseconds = Math.Ceiling(requested.TotalMilliseconds);
             if (
-                !double.IsFinite(milliseconds)
-                || milliseconds < 0
-                || milliseconds > MaxTimeoutMilliseconds
+                requested < TimeSpan.Zero
+                || requested > TimeSpan.FromMilliseconds(MaxTimeoutMilliseconds)
             )
                 throw new ArgumentOutOfRangeException(
                     nameof(toast),
                     "Toast timeout must be between zero and one day."
                 );
-            timeout = (uint)milliseconds;
+            timeout = (uint)Math.Ceiling(requested.TotalMilliseconds);
         }
 
         var payload = new byte[HeaderSize + id.Length + title.Length + description.Length];

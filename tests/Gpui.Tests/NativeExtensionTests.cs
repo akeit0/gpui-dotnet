@@ -380,7 +380,9 @@ public sealed class NativeExtensionTests
         );
         try
         {
-            Assert.True(view.Editor.IsBound);
+            Assert.False(view.Editor.IsDefault);
+            Assert.False(view.Editor.IsAttached);
+            Assert.False(view.Editor.TryFocus());
             Assert.False(view.Runtime.IsMounted);
             using var arena = new RenderArenaOwner();
             var ui = arena.BeginRender(new ExtensionNoopRenderer(), view);
@@ -389,12 +391,30 @@ public sealed class NativeExtensionTests
             Assert.Contains("gpui.net.editor", arena.Dump(editor), StringComparison.Ordinal);
             Assert.False(view.Runtime.IsMounted);
             view.Runtime.MountRuntime();
-            Assert.True(view.Editor.IsBound);
+            Assert.True(view.Editor.IsAttached);
+            var unavailable = new GpuiException(
+                NativeStatusDomain.ResourceCommand,
+                -34,
+                "Focus",
+                42
+            );
+            Assert.False(
+                ControllerCommand.Try(view, 0, unavailable, static (_, error) => throw error)
+            );
+            var full = new GpuiException(NativeStatusDomain.ResourceCommand, -33, "Focus", 42);
+            Assert.Same(
+                full,
+                Assert.Throws<GpuiException>(() =>
+                    ControllerCommand.Try(view, 0, full, static (_, error) => throw error)
+                )
+            );
         }
         finally
         {
             view.Runtime.UnmountRuntime();
         }
+        Assert.False(view.Editor.IsAttached);
+        Assert.False(view.Editor.TryFocus());
     }
 
     [Theory]

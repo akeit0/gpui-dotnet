@@ -68,7 +68,7 @@ use gpui_component::{
     try_parse_color,
 };
 use gpui_dotnet::{
-    abi::GpuiDotnetApiV3,
+    abi::NativeApi,
     extension::{
         NativeExtension, NativeExtensionCommand, NativeExtensionDescriptor,
         NativeExtensionEventEmitter, NativeExtensionRequest, NativeExtensionStore, ResolvedTheme,
@@ -1743,7 +1743,7 @@ static EXTENSIONS: [&dyn NativeExtension; 2] = [&COMPONENTS_EXTENSION, &EDITOR_E
 static INSTALL: Once = Once::new();
 
 #[unsafe(no_mangle)]
-pub extern "C" fn gpui_dotnet_get_api(requested_version: u32) -> *const GpuiDotnetApiV3 {
+pub extern "C" fn gpui_dotnet_get_api(requested_version: u32) -> *const NativeApi {
     INSTALL.call_once(|| {
         install_native_extensions(&EXTENSIONS)
             .expect("the component host must install its extension registry exactly once");

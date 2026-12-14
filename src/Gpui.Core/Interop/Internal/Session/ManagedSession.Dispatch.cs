@@ -20,7 +20,13 @@ internal sealed unsafe partial class ManagedSession
     {
         if (!IsAcceptingWork || ownerView == 0)
         {
-            return;
+            throw new GpuiException(
+                NativeStatusDomain.ExtensionCommand,
+                -31,
+                "Dispatch",
+                _sessionId,
+                "The session is no longer available."
+            );
         }
 
         fixed (byte* extensionIdPointer = extensionId)
@@ -48,13 +54,13 @@ internal sealed unsafe partial class ManagedSession
             };
             var status = _runtime.Api->dispatch_extension_command(_sessionId, &native);
             GC.KeepAlive(_runtime);
-            if (status is -30 or -31)
-            {
-                return;
-            }
             if (status != 0)
             {
-                throw new InvalidOperationException(
+                throw new GpuiException(
+                    NativeStatusDomain.ExtensionCommand,
+                    status,
+                    command.ToString(),
+                    _sessionId,
                     $"Native extension command {command} failed for session {_sessionId}, owner {ownerView}, "
                         + $"extension '{Encoding.UTF8.GetString(extensionId)}', component '{Encoding.UTF8.GetString(componentKind)}', "
                         + $"key '{Encoding.UTF8.GetString(utf8Key)}': {NativeStatus.Describe(NativeStatusDomain.ExtensionCommand, status)}."
@@ -67,7 +73,13 @@ internal sealed unsafe partial class ManagedSession
     {
         if (!IsAcceptingWork || ownerView == 0)
         {
-            return;
+            throw new GpuiException(
+                NativeStatusDomain.ResourceCommand,
+                -31,
+                "Dispatch",
+                _sessionId,
+                "The session is no longer available."
+            );
         }
         if (command.Utf8Key is null && string.IsNullOrEmpty(command.Key))
         {
@@ -96,13 +108,13 @@ internal sealed unsafe partial class ManagedSession
             };
             var status = _runtime.Api->dispatch_command(_sessionId, &native);
             GC.KeepAlive(_runtime);
-            if (status is -30 or -31)
-            {
-                return;
-            }
             if (status != 0)
             {
-                throw new InvalidOperationException(
+                throw new GpuiException(
+                    NativeStatusDomain.ResourceCommand,
+                    status,
+                    command.Command.ToString(),
+                    _sessionId,
                     $"Native {command.Command} failed for session {_sessionId}, owner {ownerView}, "
                         + $"resource {command.ResourceKind}, key '{Encoding.UTF8.GetString(keyUtf8)}': "
                         + $"{NativeStatus.Describe(NativeStatusDomain.ResourceCommand, status)}."
@@ -122,7 +134,13 @@ internal sealed unsafe partial class ManagedSession
     {
         if (!IsAcceptingWork || ownerView == 0)
         {
-            return;
+            throw new GpuiException(
+                NativeStatusDomain.ResourceCommand,
+                -31,
+                "Dispatch",
+                _sessionId,
+                "The session is no longer available."
+            );
         }
         if (utf8Key.IsEmpty)
         {
@@ -147,13 +165,13 @@ internal sealed unsafe partial class ManagedSession
             };
             var status = _runtime.Api->dispatch_command(_sessionId, &native);
             GC.KeepAlive(_runtime);
-            if (status is -30 or -31)
-            {
-                return;
-            }
             if (status != 0)
             {
-                throw new InvalidOperationException(
+                throw new GpuiException(
+                    NativeStatusDomain.ResourceCommand,
+                    status,
+                    command.ToString(),
+                    _sessionId,
                     $"Native {command} failed for session {_sessionId}, owner {ownerView}, "
                         + $"key '{Encoding.UTF8.GetString(utf8Key)}': {NativeStatus.Describe(NativeStatusDomain.ResourceCommand, status)}."
                 );

@@ -10,9 +10,7 @@ public sealed class WindowToastPayloadTests
     [Fact]
     public void EncodesVersionedUtf8FieldsAndPersistentTimeout()
     {
-        var payload = WindowToastPayload.Encode(
-            new GpuiToast("save", "保存", "Ready", TimeSpan.Zero)
-        );
+        var payload = WindowToastPayload.Encode(new Toast("save", "保存", "Ready", TimeSpan.Zero));
         Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(0, 4)));
         Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(4, 4)));
         Assert.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(8, 4)));
@@ -23,16 +21,26 @@ public sealed class WindowToastPayloadTests
     }
 
     [Fact]
+    public void SubmillisecondTimeoutCannotBecomePersistent()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            WindowToastPayload.Encode(new Toast("id", "Title", Timeout: TimeSpan.FromTicks(-1)))
+        );
+        var payload = WindowToastPayload.Encode(
+            new Toast("id", "Title", Timeout: TimeSpan.FromTicks(1))
+        );
+        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(4)));
+    }
+
+    [Fact]
     public void RejectsOversizedFieldsAndTimeout()
     {
+        Assert.Throws<ArgumentException>(() => WindowToastPayload.Encode(new Toast("", "Title")));
         Assert.Throws<ArgumentException>(() =>
-            WindowToastPayload.Encode(new GpuiToast("", "Title"))
-        );
-        Assert.Throws<ArgumentException>(() =>
-            WindowToastPayload.Encode(new GpuiToast("id", new string('x', 4097)))
+            WindowToastPayload.Encode(new Toast("id", new string('x', 4097)))
         );
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            WindowToastPayload.Encode(new GpuiToast("id", "Title", Timeout: TimeSpan.FromDays(2)))
+            WindowToastPayload.Encode(new Toast("id", "Title", Timeout: TimeSpan.FromDays(2)))
         );
     }
 }

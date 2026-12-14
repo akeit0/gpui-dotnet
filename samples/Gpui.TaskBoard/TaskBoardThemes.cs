@@ -3,10 +3,10 @@ namespace Gpui;
 /// <summary>Application ambient theme. Roles are semantic; product variants live in styles.</summary>
 internal static class TaskBoardThemes
 {
-    internal static GpuiTheme Light { get; } =
+    internal static Theme Light { get; } =
         new(
             "TaskBoard Light",
-            new GpuiThemeColors
+            new ThemeColors
             {
                 Background = Colors.Hex("#EDF1F6"),
                 SurfaceBackground = Colors.Hex("#FFFFFF"),
@@ -40,11 +40,11 @@ internal static class TaskBoardThemes
                 Info = Colors.Hex("#0B5FFF"),
                 InfoBackground = Colors.Hex("#E3EDFF"),
             },
-            GpuiThemeAppearance.Light
+            ThemeAppearance.Light
         );
 
-    internal static GpuiTheme Dark { get; } =
-        GpuiTheme.FromJson(
+    internal static Theme Dark { get; } =
+        Theme.FromJson(
             """
             {
               "name": "TaskBoard Dark",

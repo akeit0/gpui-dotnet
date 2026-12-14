@@ -6,7 +6,7 @@ namespace Gpui;
 public readonly struct ViewSpec<TView>
     where TView : View, IGeneratedViewFactory<TView>
 {
-    internal TView Create(GpuiWindow? window = null) => ViewFactory.Create<TView>(window);
+    internal TView Create(Window? window = null) => ViewFactory.Create<TView>(window);
 }
 
 /// <summary>Current inputs for a framework-owned View; use immutable equatable input values.</summary>
@@ -16,19 +16,19 @@ public readonly struct ViewSpec<TView, TProps>(TProps props)
 {
     internal TProps Props { get; } = props;
 
-    internal TView Create(GpuiWindow? window = null) =>
+    internal TView Create(Window? window = null) =>
         ViewFactory.Create<TView, TProps>(Props, window);
 }
 
 internal abstract class RootViewDeclaration
 {
-    internal abstract ViewBase Create(GpuiWindow window);
+    internal abstract ViewBase Create(Window window);
 }
 
 internal sealed class RootViewDeclaration<TView>(ViewSpec<TView> spec) : RootViewDeclaration
     where TView : View, IGeneratedViewFactory<TView>
 {
-    internal override ViewBase Create(GpuiWindow window) => spec.Create(window);
+    internal override ViewBase Create(Window window) => spec.Create(window);
 }
 
 internal sealed class RootViewDeclaration<TView, TProps>(ViewSpec<TView, TProps> spec)
@@ -36,12 +36,12 @@ internal sealed class RootViewDeclaration<TView, TProps>(ViewSpec<TView, TProps>
     where TProps : IEquatable<TProps>
     where TView : View<TProps>, IGeneratedViewFactory<TView, TProps>
 {
-    internal override ViewBase Create(GpuiWindow window) => spec.Create(window);
+    internal override ViewBase Create(Window window) => spec.Create(window);
 }
 
 internal static class ViewFactory
 {
-    internal static TView Create<TView>(GpuiWindow? window = null)
+    internal static TView Create<TView>(Window? window = null)
         where TView : View, IGeneratedViewFactory<TView> =>
         Construct<TView, NoProps>(
             default,
@@ -49,7 +49,7 @@ internal static class ViewFactory
             window
         );
 
-    internal static TView Create<TView, TProps>(TProps props, GpuiWindow? window = null)
+    internal static TView Create<TView, TProps>(TProps props, Window? window = null)
         where TProps : IEquatable<TProps>
         where TView : View<TProps>, IGeneratedViewFactory<TView, TProps>
     {
@@ -67,7 +67,7 @@ internal static class ViewFactory
     internal static TView Construct<TView, TInput>(
         TInput input,
         Constructor<TView, TInput> create,
-        GpuiWindow? window = null
+        Window? window = null
     )
         where TView : ViewBase
     {
