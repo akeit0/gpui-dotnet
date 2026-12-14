@@ -72,7 +72,10 @@ dotnet run --project samples/Gpui.Sample
 ```
 
 Use `--multi-window` to open a companion window or `--stress-growth` to exercise render-arena
-growth. On Windows, the sample embeds
+growth. On Windows, run `dotnet run --project samples/Gpui.Sample -- --tray` to start hidden.
+Left-click the notification icon to show the window. Closing it hides it again. Right-click
+the icon and choose **Close window** to exit or **Remove tray icon** to restore ordinary close
+behavior. On Windows, the sample embeds
 [`samples/Gpui.Sample/app.manifest`](samples/Gpui.Sample/app.manifest).
 
 ## Build and run

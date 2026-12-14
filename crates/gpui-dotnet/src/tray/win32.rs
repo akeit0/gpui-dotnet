@@ -1,0 +1,260 @@
+use super::TrayDescriptor;
+use crate::abi::ManagedCallbacks;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use windows::{
+    Win32::{
+        Foundation::*,
+        System::LibraryLoader::GetModuleHandleW,
+        UI::{Shell::*, WindowsAndMessaging::*},
+    },
+    core::{PCWSTR, w},
+};
+
+const CLASS: PCWSTR = w!("GpuiDotnet.Tray");
+const NOTIFY: u32 = WM_APP + 1;
+
+// All shell operations run on the GPUI thread. Never borrow these across a
+// Windows call (especially the nested message loop in TrackPopupMenu).
+thread_local! {
+    static ACTIVE: RefCell<Option<Rc<Tray>>> = const { RefCell::new(None) };
+    static HIDDEN: RefCell<HashMap<u64, HWND>> = RefCell::new(HashMap::new());
+}
+
+struct Tray {
+    data: NOTIFYICONDATAW,
+    owns_icon: bool,
+    taskbar_created: u32,
+    application_id: u64,
+    callbacks: ManagedCallbacks,
+    descriptor: TrayDescriptor,
+}
+
+impl Drop for Tray {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_DELETE, &self.data);
+            let _ = DestroyWindow(self.data.hWnd);
+            if self.owns_icon {
+                let _ = DestroyIcon(self.data.hIcon);
+            }
+        }
+    }
+}
+
+pub(crate) fn installed() -> bool {
+    ACTIVE.with_borrow(Option::is_some)
+}
+
+fn hwnd(window: &gpui::Window) -> Option<HWND> {
+    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(HWND(handle.hwnd.get() as _)),
+        _ => None,
+    }
+}
+
+pub(crate) fn remember_hidden(id: u64, window: &gpui::Window) {
+    if let Some(handle) = hwnd(window) {
+        HIDDEN.with_borrow_mut(|hidden| hidden.insert(id, handle));
+    }
+}
+
+pub(crate) fn try_hide(id: u64, window: &gpui::Window) -> bool {
+    let Some(handle) = hwnd(window) else {
+        return false;
+    };
+    if !installed() || !unsafe { ShowWindowAsync(handle, SW_HIDE).as_bool() } {
+        return false;
+    }
+    HIDDEN.with_borrow_mut(|hidden| hidden.insert(id, handle));
+    true
+}
+
+pub(crate) fn forget(id: u64) {
+    HIDDEN.with_borrow_mut(|hidden| hidden.remove(&id));
+}
+
+pub(crate) fn restore(id: u64) {
+    if let Some(handle) = HIDDEN.with_borrow_mut(|hidden| hidden.remove(&id)) {
+        unsafe {
+            let _ = ShowWindowAsync(handle, SW_SHOW);
+        }
+    }
+}
+
+pub(crate) fn remove() {
+    drop(ACTIVE.take());
+    for handle in HIDDEN.take().into_values() {
+        unsafe {
+            let _ = ShowWindowAsync(handle, SW_SHOW);
+        }
+    }
+}
+
+pub(crate) fn install(
+    application_id: u64,
+    descriptor: TrayDescriptor,
+    callbacks: ManagedCallbacks,
+) -> i32 {
+    match create(application_id, descriptor, callbacks) {
+        Ok(tray) => {
+            drop(ACTIVE.replace(Some(Rc::new(tray))));
+            0
+        }
+        Err(error) => {
+            // The managed action set has changed. A stale icon cannot restore a window.
+            remove();
+            error.code().0
+        }
+    }
+}
+
+fn create(
+    application_id: u64,
+    descriptor: TrayDescriptor,
+    callbacks: ManagedCallbacks,
+) -> windows::core::Result<Tray> {
+    unsafe {
+        let instance = HINSTANCE(GetModuleHandleW(None)?.0);
+        let class = WNDCLASSW {
+            hInstance: instance,
+            lpszClassName: CLASS,
+            lpfnWndProc: Some(wnd_proc),
+            ..Default::default()
+        };
+        if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
+            return Err(windows::core::Error::from_win32());
+        }
+        let fallback = LoadIconW(None, IDI_APPLICATION)?;
+        // The menu owner must be eligible for foreground activation.
+        let owner = CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            CLASS,
+            w!(""),
+            WS_POPUP | WS_VISIBLE,
+            -32000,
+            -32000,
+            1,
+            1,
+            None,
+            None,
+            Some(instance),
+            None,
+        )?;
+        let path: Vec<u16> = descriptor.icon_path.encode_utf16().chain([0]).collect();
+        let icon = if descriptor.icon_path.is_empty() {
+            None
+        } else {
+            LoadImageW(
+                None,
+                PCWSTR(path.as_ptr()),
+                IMAGE_ICON,
+                0,
+                0,
+                LR_LOADFROMFILE | LR_DEFAULTSIZE,
+            )
+            .ok()
+        };
+        let mut data = NOTIFYICONDATAW {
+            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: owner,
+            uID: 1,
+            uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+            uCallbackMessage: NOTIFY,
+            hIcon: icon.map_or(fallback, |i| HICON(i.0)),
+            ..Default::default()
+        };
+        for (dst, src) in data.szTip.iter_mut().zip(descriptor.tooltip.encode_utf16()) {
+            *dst = src;
+        }
+        let tray = Tray {
+            data,
+            owns_icon: icon.is_some(),
+            taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
+            application_id,
+            callbacks,
+            descriptor,
+        };
+        Shell_NotifyIconW(NIM_ADD, &tray.data).ok()?;
+        Ok(tray)
+    }
+}
+
+unsafe extern "system" fn wnd_proc(owner: HWND, message: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    std::panic::catch_unwind(|| {
+        let tray = ACTIVE.with_borrow(Clone::clone);
+        if let Some(tray) = tray.filter(|t| t.data.hWnd == owner) {
+            if message == WM_CLOSE {
+                remove();
+                return LRESULT(0);
+            }
+            if message != 0 && message == tray.taskbar_created {
+                if !unsafe { Shell_NotifyIconW(NIM_ADD, &tray.data).as_bool() } {
+                    remove();
+                }
+                return LRESULT(0);
+            }
+            if message == NOTIFY && wp.0 == 1 {
+                let index = match lp.0 as u32 {
+                    WM_LBUTTONUP => Some(0),
+                    WM_RBUTTONUP => popup(&tray),
+                    _ => None,
+                };
+                if let Some(item) = index.and_then(|i| tray.descriptor.items.get(i))
+                    && ACTIVE.with_borrow(|current| {
+                        current.as_ref().is_some_and(|t| Rc::ptr_eq(t, &tray))
+                    })
+                    && let Some(callback) = tray.callbacks.menu_action
+                {
+                    if unsafe { callback(tray.application_id, item.action_id) } != 0 {
+                        // A failed managed callback cannot be the only route back to the app.
+                        remove();
+                    }
+                }
+                return LRESULT(0);
+            }
+        }
+        unsafe { DefWindowProcW(owner, message, wp, lp) }
+    })
+    .unwrap_or(LRESULT(0))
+}
+
+struct Popup(HMENU);
+impl Drop for Popup {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DestroyMenu(self.0);
+        }
+    }
+}
+
+fn popup(tray: &Tray) -> Option<usize> {
+    unsafe {
+        let menu = Popup(CreatePopupMenu().ok()?);
+        for (index, item) in tray.descriptor.items.iter().enumerate() {
+            let label: Vec<u16> = item
+                .label
+                .replace('&', "&&")
+                .encode_utf16()
+                .chain([0])
+                .collect();
+            AppendMenuW(menu.0, MF_STRING, index + 1, PCWSTR(label.as_ptr())).ok()?;
+        }
+        let mut point = POINT::default();
+        GetCursorPos(&mut point).ok()?;
+        let owner = tray.data.hWnd;
+        let _ = SetForegroundWindow(owner);
+        let choice = TrackPopupMenu(
+            menu.0,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+            point.x,
+            point.y,
+            None,
+            owner,
+            None,
+        )
+        .0;
+        let _ = PostMessageW(Some(owner), WM_NULL, WPARAM(0), LPARAM(0));
+        (choice as usize).checked_sub(1)
+    }
+}

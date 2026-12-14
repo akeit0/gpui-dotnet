@@ -42,6 +42,7 @@ mod snapshot;
 mod theme;
 mod tooltip;
 mod trace;
+mod tray;
 mod window_open;
 mod window_toast;
 
@@ -416,8 +417,10 @@ unsafe fn dispatch_application_command_inner(
     let is_managed_code_update = command.command == 9;
     let is_image_budget = command.command == crate::abi::IMAGE_CACHE_BUDGET_COMMAND;
     let is_evict_image = command.command == crate::abi::IMAGE_EVICT_COMMAND;
+    let is_tray = command.command == crate::tray::INSTALL_COMMAND
+        || command.command == crate::tray::REMOVE_COMMAND;
     let is_application_scoped =
-        is_theme || is_managed_code_update || is_image_budget || is_evict_image;
+        is_theme || is_managed_code_update || is_image_budget || is_evict_image || is_tray;
     if application_id == 0
         || (!is_application_scoped && command.window_id == 0)
         || command.reserved != 0
@@ -486,15 +489,58 @@ unsafe fn dispatch_application_command_inner(
         );
     }
 
+    if !cfg!(windows)
+        && (is_tray
+            || (matches!(command.command, 1 | window_open::COMMAND) && command.flags & 0xc0 != 0))
+    {
+        return -62;
+    }
+    if command.command == crate::tray::INSTALL_COMMAND {
+        let payload_valid = command.window_id == 0
+            && command.flags == 0
+            && no_position
+            && no_size
+            && (1..=tray::MAX_BYTES).contains(&(command.title_length as usize))
+            && pointer::valid(command.title, command.title_length as usize);
+        if !payload_valid {
+            return -62;
+        }
+        let bytes = unsafe { pointer::slice(command.title, command.title_length as usize) };
+        let descriptor = match tray::parse(bytes) {
+            Ok(descriptor) => descriptor,
+            Err(status) => return status,
+        };
+        return app_host::dispatch_application_command(
+            application_id,
+            app_host::ApplicationCommand::InstallTray(descriptor),
+        );
+    }
+
+    if command.command == crate::tray::REMOVE_COMMAND {
+        let payload_valid =
+            command.window_id == 0 && command.flags == 0 && no_title && no_position && no_size;
+        if !payload_valid {
+            return -62;
+        }
+        return app_host::dispatch_application_command(
+            application_id,
+            app_host::ApplicationCommand::RemoveTray,
+        );
+    }
+
     let title_bar_style = (command.flags >> 2) & 0b11;
     let initial_state = (command.flags >> 4) & 0b11;
+    let start_hidden = command.flags & (1 << 6) != 0;
+    let close_to_tray = command.flags & (1 << 7) != 0;
+    let fixed_size = command.flags & (1 << 8) != 0;
     let size_valid = command.width.is_finite()
         && command.height.is_finite()
         && command.width > 0.0
         && command.height > 0.0;
     let payload_valid = match command.command {
         1 | window_open::COMMAND => {
-            command.flags & !0b11_1111 == 0
+            command.flags & !0x1ff == 0
+                && !(fixed_size && command.command == window_open::COMMAND)
                 && title_bar_style <= 2
                 && initial_state <= 2
                 && !no_title
@@ -546,6 +592,9 @@ unsafe fn dispatch_application_command_inner(
             width: command.width,
             height: command.height,
             activate: command.flags & 2 != 0,
+            start_hidden,
+            close_to_tray,
+            fixed_size,
             title_bar_style: match title_bar_style {
                 0 => app_host::WindowTitleBarStyle::System,
                 1 => app_host::WindowTitleBarStyle::Custom,
@@ -890,6 +939,25 @@ mod tests {
     }
 
     #[test]
+    fn tray_commands_validate_scope_and_platform_before_dispatch() {
+        let mut command = empty_application_command(tray::REMOVE_COMMAND);
+        command.window_id = 0;
+        let dispatch = |c: &NativeApplicationCommand| unsafe {
+            dispatch_application_command_inner(u64::MAX - 1, c)
+        };
+        let expected = if cfg!(windows) { -40 } else { -62 };
+        assert_eq!(dispatch(&command), expected);
+        command.window_id = 7;
+        assert_eq!(dispatch(&command), -62);
+        command.window_id = 0;
+        command.command = tray::INSTALL_COMMAND;
+        assert_eq!(dispatch(&command), -62);
+        command.title = b"x".as_ptr();
+        command.title_length = (tray::MAX_BYTES + 1) as i32;
+        assert_eq!(dispatch(&command), -62);
+    }
+
+    #[test]
     fn open_accepts_initial_native_window_states() {
         let title = b"window";
         let mut command = empty_application_command(1);
@@ -898,14 +966,14 @@ mod tests {
         command.title_length = title.len() as i32;
         command.width = 800.0;
         command.height = 600.0;
-        for flags in [0, 1 << 4, 2 << 4] {
+        for flags in [0, 1 << 4, 2 << 4, 1 << 8] {
             command.flags = flags;
             assert_eq!(
                 unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
                 -40
             );
         }
-        for flags in [3 << 4, 1 << 6] {
+        for flags in [3 << 4, 1 << 9] {
             command.flags = flags;
             assert_eq!(
                 unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
@@ -931,7 +999,7 @@ mod tests {
             unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
             -40
         );
-        command.flags = 1 << 6;
+        command.flags = 1 << 8;
         assert_eq!(
             unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
             -62

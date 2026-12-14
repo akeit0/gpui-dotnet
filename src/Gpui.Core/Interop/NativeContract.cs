@@ -4,7 +4,7 @@ namespace Gpui.Interop;
 
 internal static class NativeConstants
 {
-    internal const uint AbiVersion = 11;
+    internal const uint AbiVersion = 12;
     internal const ulong SchemaHash = SemanticRegistry.SchemaHash;
 }
 
