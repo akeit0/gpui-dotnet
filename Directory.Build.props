@@ -6,6 +6,8 @@
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Deterministic>true</Deterministic>
+        <GpuiFastCargoArgs Condition="'$(GpuiFast)' == 'true'"
+            >--no-default-features --features gpui-fast</GpuiFastCargoArgs>
         <Version>0.3.0-preview.1</Version>
         <Authors>Akito Inoue</Authors>
         <Copyright>Copyright (c) 2026 Akito Inoue</Copyright>

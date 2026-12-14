@@ -9,3 +9,7 @@ rev = "6e591f8faca0f05c30f34d22a0af133768a05e64"
 [gpui]
 source = "crates-io"
 version = "0.3.0"
+
+[gpui-fast]
+source = "crates-io"
+version = "0.1.22"

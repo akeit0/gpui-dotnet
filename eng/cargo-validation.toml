@@ -8,6 +8,9 @@ gpui = { opt-level = 1 }
 gpui-base = { opt-level = 1 }
 gpui_platform = { opt-level = 1 }
 gpui-macros = { opt-level = 1 }
+gpui-fast = { opt-level = 1 }
+gpui-fast-platform = { opt-level = 1 }
+gpui-fast-macros = { opt-level = 1 }
 resvg = { opt-level = 1 }
 smol = { opt-level = 1 }
 taffy = { opt-level = 1 }

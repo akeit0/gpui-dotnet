@@ -34,7 +34,7 @@
 
     <Target Name="BuildComponentsNativeHost" BeforeTargets="CoreCompile">
         <Exec
-            Command="cargo build --locked --manifest-path &quot;$(ComponentsHostManifest)&quot; --package gpui-dotnet-components-host $(ComponentsHostCargoArgument)"
+            Command="cargo build --locked --manifest-path &quot;$(ComponentsHostManifest)&quot; --package gpui-dotnet-components-host $(ComponentsHostCargoArgument) $(GpuiFastCargoArgs)"
             Condition="'$(GpuiNativePrebuilt)' != 'true'"
         />
         <Copy

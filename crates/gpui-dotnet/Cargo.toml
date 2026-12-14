@@ -11,8 +11,10 @@ resolver = "3"
 
 [workspace.dependencies]
 gpui = "=0.3.0"
-gpui-base = { path = "../../external/gpui-kit/crates/base" }
-gpui-component = { path = "../../external/gpui-kit/crates/component" }
+gpui-fast = "=0.1.22"
+gpui-base = { path = "../../external/gpui-kit/crates/base", default-features = false }
+gpui-component = { path = "../../external/gpui-kit/crates/component", default-features = false }
+gpui-dotnet = { path = ".", default-features = false }
 
 [workspace.package]
 version = "0.3.0-preview.1"
@@ -32,17 +34,24 @@ workspace = true
 crate-type = ["rlib"]
 
 [features]
+default = ["official"]
+official = ["dep:gpui", "dep:gpui_platform", "gpui-base/gpui-pre"]
+gpui-fast = ["dep:gpui-fast", "dep:gpui-fast-platform", "gpui-base/gpui-fast"]
 # Instrument only the unit-test executable; production libraries keep their allocator unchanged.
 allocation-tracking = []
 
 [dependencies]
 async-channel = "2"
 futures = "0.3"
-# The submodule pins the validated foundation revision. Keep this crate's direct GPUI source
-# identical to gpui-base's workspace dependency so Cargo resolves one GPUI type universe.
-gpui.workspace = true
+# Both packages export gpui and gpui_platform. Select exactly one pair with the
+# matching Kit features so all hosts use the same Rust types.
+gpui = { workspace = true, optional = true }
+gpui-fast = { workspace = true, optional = true }
 gpui-base.workspace = true
-gpui_platform = { version = "=0.3.0", default-features = false, features = [
+gpui_platform = { version = "=0.3.0", optional = true, default-features = false, features = [
+    "font-kit", "runtime_shaders", "wayland", "x11",
+] }
+gpui-fast-platform = { version = "=0.1.22", optional = true, default-features = false, features = [
     "font-kit", "runtime_shaders", "wayland", "x11",
 ] }
 serde_json = "1"
@@ -61,9 +70,8 @@ windows = { version = "0.61", features = [
 csbindgen = "1.9.8"
 
 [dev-dependencies]
-gpui = { workspace = true, features = [
-    "test-support",
-] }
+# Let the Kit enable test support only for the selected engine.
+gpui-base = { workspace = true, features = ["test-support"] }
 
 # Cargo only honors profiles from the workspace root. gpui-kit carries equivalent
 # settings for its own development workspace, but they do not apply when gpui-base is consumed
@@ -79,6 +87,9 @@ gpui = { opt-level = 3 }
 gpui-base = { opt-level = 3 }
 gpui_platform = { opt-level = 3 }
 gpui-macros = { opt-level = 3 }
+gpui-fast = { opt-level = 3 }
+gpui-fast-platform = { opt-level = 3 }
+gpui-fast-macros = { opt-level = 3 }
 resvg = { opt-level = 3 }
 smol = { opt-level = 3 }
 taffy = { opt-level = 3 }

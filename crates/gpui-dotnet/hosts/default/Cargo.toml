@@ -8,8 +8,13 @@ publish = false
 name = "gpui_dotnet"
 crate-type = ["cdylib"]
 
+[features]
+default = ["official"]
+official = ["gpui-dotnet/official"]
+gpui-fast = ["gpui-dotnet/gpui-fast"]
+
 [dependencies]
-gpui-dotnet = { path = "../.." }
+gpui-dotnet.workspace = true
 
 [lints]
 workspace = true

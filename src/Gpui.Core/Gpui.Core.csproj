@@ -16,6 +16,7 @@
         <!-- Forward slashes keep the expanded paths valid on Windows, macOS, and Linux. -->
         <NativeCrateDir>$(MSBuildThisFileDirectory)../../crates/gpui-dotnet</NativeCrateDir>
         <NativeBuildScript>$(RepositoryRoot)/eng/build-native.ps1</NativeBuildScript>
+        <NativeEngineSwitch Condition="'$(GpuiFast)' == 'true'">-Fast</NativeEngineSwitch>
         <NativeBuildCommand Condition="$([MSBuild]::IsOSPlatform('Windows'))"
             >powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(NativeBuildScript)&quot; -ManifestPath &quot;$(NativeCrateDir)/Cargo.toml&quot; -Configuration $(NativeCargoProfile)</NativeBuildCommand>
         <NativeBuildCommand Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
@@ -41,8 +42,8 @@
             Include="$(NativeLibraryPath)"
             Condition="'$(BuildGpuiNative)' == 'true'"
             Link="$(NativeLibraryName)"
-            CopyToOutputDirectory="PreserveNewest"
-            CopyToPublishDirectory="PreserveNewest"
+            CopyToOutputDirectory="IfDifferent"
+            CopyToPublishDirectory="IfDifferent"
             Pack="false"
         />
     </ItemGroup>
@@ -72,7 +73,10 @@
         BeforeTargets="CoreCompile"
         Condition="'$(BuildGpuiNative)' == 'true'"
     >
-        <Exec Command="$(NativeBuildCommand)" Condition="'$(GpuiNativePrebuilt)' != 'true'" />
+        <Exec
+            Command="$(NativeBuildCommand) $(NativeEngineSwitch)"
+            Condition="'$(GpuiNativePrebuilt)' != 'true'"
+        />
         <Touch Files="$(NativeBuildStamp)" AlwaysCreate="true" />
     </Target>
 </Project>

@@ -3,7 +3,8 @@ param(
     [string] $ManifestPath,
 
     [ValidateSet('debug', 'release')]
-    [string] $Configuration = 'debug'
+    [string] $Configuration = 'debug',
+    [switch] $Fast
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +27,9 @@ if ($env:OS -eq 'Windows_NT' -and -not $hasExplicitFxc) {
 }
 
 $cargoArguments = @('build', '--locked', '--manifest-path', $ManifestPath)
+if ($Fast) {
+    $cargoArguments += @('--no-default-features', '--features', 'gpui-fast')
+}
 if ($Configuration -eq 'release') {
     $cargoArguments += '--release'
 }

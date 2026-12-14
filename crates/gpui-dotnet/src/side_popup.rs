@@ -118,6 +118,8 @@ mod tests {
     fn positions_content_from_the_measured_trigger(cx: &mut gpui::TestAppContext) {
         let (_, window) = cx.add_window_view(|_, _| SidePopupHarness);
         window.update(|window, cx| window.draw(cx).clear(cx));
+        // Deliver the animation frame requested when the trigger was measured.
+        window.update(|window, cx| window.simulate_next_frame(cx));
         window.update(|window, cx| window.draw(cx).clear(cx));
 
         let trigger = window.debug_bounds("side-popup-trigger").unwrap();
