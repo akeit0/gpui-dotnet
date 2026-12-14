@@ -28,7 +28,7 @@ jobs:
             rid: osx-x64
             native-exclusions: --exclude gpui-dotnet-editor-provider --exclude gpui-dotnet-components-host
             library: crates/gpui-dotnet/target/release/libgpui_dotnet.dylib
-          - runner: macos-14
+          - runner: macos-15
             rid: osx-arm64
             library: crates/gpui-dotnet/target/release/libgpui_dotnet.dylib
     runs-on: ${{ matrix.runner }}
