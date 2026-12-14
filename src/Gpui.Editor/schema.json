@@ -1,6 +1,6 @@
 {
   "extensionId": "gpui.net.editor",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "components": [
     {
       "kind": "editor",
@@ -10,8 +10,7 @@
           { "name": "flags", "type": "flags" },
           { "name": "language", "type": "string" },
           { "name": "changed_event", "type": "event" },
-          { "name": "command_rejected_event", "type": "event" },
-          { "name": "line_number_width", "type": "f32" }
+          { "name": "command_rejected_event", "type": "event" }
         ]
       },
       "flags": {
@@ -19,7 +18,8 @@
         "read_only": 1,
         "line_numbers": 2,
         "folding": 3,
-        "show_whitespace": 4
+        "show_whitespace": 4,
+        "right_gutter": 5
       },
       "commands": {
         "bootstrap": {

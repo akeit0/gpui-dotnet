@@ -3,11 +3,9 @@
 # docs/UPSTREAM_BASELINE.md and verifies the dependency graph.
 
 [gpui-kit]
-fork = "https://github.com/akeit0/gpui-kit"
 upstream = "https://github.com/longbridge/gpui-kit"
-rev = "c523081c3e4256c68910aa0aa849992d6f62ded4"
-upstream_base_rev = "c4d95f2ce97ff5974adba670a27929a345ded1fb"
+rev = "6e591f8faca0f05c30f34d22a0af133768a05e64"
 
-[gpui-pre]
+[gpui]
 source = "crates-io"
-version = "0.3.4"
+version = "0.3.0"

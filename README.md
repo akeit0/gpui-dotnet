@@ -49,7 +49,7 @@ require a rebuild or restart.
 ## Requirements
 
 - .NET SDK/runtime 10
-- the stable Rust toolchain and Cargo
+- Rust and Cargo (CI uses Rust 1.100.1)
 - the platform prerequisites required by GPUI
 
 The repository contains native package targets for `win-x64`, `osx-x64`, `osx-arm64`, and

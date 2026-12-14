@@ -4,7 +4,6 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use chrono::{Datelike as _, NaiveDate, Weekday};
 use gpui::{
     AnyElement, App, AppContext as _, Entity, IntoElement as _, SharedString, Subscription, Window,
 };
@@ -16,23 +15,28 @@ use gpui_component::{
 use gpui_dotnet::extension::{
     NativeExtensionEventEmitter, NativeExtensionRequest, NativeExtensionStore,
 };
+use jiff::{
+    ToSpan as _,
+    civil::{Date as CivilDate, Weekday},
+};
 
 use crate::component_schema::*;
 
+const EPOCH: CivilDate = CivilDate::constant(1, 1, 1);
 const NO_DAY: u32 = u32::MAX;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Constraints {
-    minimum: Option<NaiveDate>,
-    maximum: Option<NaiveDate>,
+    minimum: Option<CivilDate>,
+    maximum: Option<CivilDate>,
     weekdays: u32,
 }
 
 impl Constraints {
-    fn excludes(self, date: &NaiveDate) -> bool {
+    fn excludes(self, date: &CivilDate) -> bool {
         self.minimum.is_some_and(|minimum| *date < minimum)
             || self.maximum.is_some_and(|maximum| *date > maximum)
-            || self.weekdays & (1 << date.weekday().num_days_from_sunday()) != 0
+            || self.weekdays & (1 << date.weekday().to_sunday_zero_offset()) != 0
     }
 }
 
@@ -46,13 +50,15 @@ struct DateSnapshot {
     last_year: i32,
 }
 
-fn decode_day(day: u32) -> Option<Option<NaiveDate>> {
+fn decode_day(day: u32) -> Option<Option<CivilDate>> {
     if day == NO_DAY {
         return Some(None);
     }
-    let ce_day = i32::try_from(day).ok()?.checked_add(1)?;
-    let date = NaiveDate::from_num_days_from_ce_opt(ce_day)?;
-    (1..=9999).contains(&date.year()).then_some(Some(date))
+    // DateOnly.DayNumber is zero-based and excludes years before 1.
+    if day > 3_652_058 {
+        return None;
+    }
+    Some(Some(EPOCH.checked_add(i64::from(day).days()).ok()?))
 }
 
 fn snapshot(
@@ -84,24 +90,18 @@ fn snapshot(
     {
         return Err("The date mode, range, or limits are invalid.".into());
     }
-    let first_day = match first_day_of_week {
-        0 => Weekday::Sun,
-        1 => Weekday::Mon,
-        2 => Weekday::Tue,
-        3 => Weekday::Wed,
-        4 => Weekday::Thu,
-        5 => Weekday::Fri,
-        6 => Weekday::Sat,
-        _ => return Err("The first weekday is invalid.".into()),
-    };
+    let first_day = i8::try_from(first_day_of_week)
+        .ok()
+        .and_then(|day| Weekday::from_sunday_zero_offset(day).ok())
+        .ok_or("The first weekday is invalid.")?;
     let constraints = Constraints {
         minimum,
         maximum,
         weekdays: disabled_weekdays,
     };
     if [start, end].into_iter().flatten().any(|date| {
-        date.year() < first_year as i32
-            || date.year() > last_year as i32
+        i32::from(date.year()) < first_year as i32
+            || i32::from(date.year()) > last_year as i32
             || constraints.excludes(&date)
     }) {
         return Err("The selected date is outside the allowed dates.".into());
@@ -126,7 +126,7 @@ fn encode_date(date: Date) -> [u8; 9] {
         Date::Range(start, end) => (1, start, end),
     };
     let day =
-        |date: Option<NaiveDate>| date.map_or(NO_DAY, |date| (date.num_days_from_ce() - 1) as u32);
+        |date: Option<CivilDate>| date.map_or(NO_DAY, |date| (date - EPOCH).get_days() as u32);
     let mut payload = [0; 9];
     payload[0] = range;
     payload[1..5].copy_from_slice(&day(start).to_le_bytes());
@@ -339,7 +339,7 @@ pub(super) fn date_picker(
         let receiver = events.clone();
         let subscription = cx.subscribe(&state, move |_, event: &DatePickerEvent, _| {
             let DatePickerEvent::Change(date) = event;
-            receiver.emit(*date);
+            receiver.emit(date.date());
         });
         Rc::new(RetainedDatePicker {
             state,
@@ -405,8 +405,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn day_numbers_cover_the_dotnet_date_only_domain() {
+        assert_eq!(decode_day(0), Some(Some(EPOCH)));
+        assert_eq!(decode_day(3_652_058), Some(Some(CivilDate::MAX)));
+        assert_eq!(decode_day(3_652_059), None);
+        assert_eq!(decode_day(NO_DAY), Some(None));
+        let range = encode_date(Date::Range(Some(EPOCH), Some(CivilDate::MAX)));
+        assert_eq!(&range[1..5], &0u32.to_le_bytes());
+        assert_eq!(&range[5..], &3_652_058u32.to_le_bytes());
+    }
+
+    #[test]
     fn day_wire_round_trips_single_range_and_empty() {
-        let day = NaiveDate::from_ymd_opt(2026, 9, 26).unwrap();
+        let day = CivilDate::constant(2026, 9, 26);
         let encoded = encode_date(Date::Single(Some(day)));
         assert_eq!(encoded[0], 0);
         assert_eq!(
@@ -422,10 +433,7 @@ mod tests {
 
     #[test]
     fn date_options_reject_invalid_ranges_and_constraints() {
-        let day = (NaiveDate::from_ymd_opt(2026, 9, 26)
-            .unwrap()
-            .num_days_from_ce()
-            - 1) as u32;
+        let day = (CivilDate::constant(2026, 9, 26) - EPOCH).get_days() as u32;
         assert!(snapshot(day, NO_DAY, false, NO_DAY, NO_DAY, 0, 0, 1, 1900, 2100).is_ok());
         assert!(snapshot(day, day, false, NO_DAY, NO_DAY, 0, 0, 1, 1900, 2100).is_err());
         assert!(snapshot(day, NO_DAY, false, NO_DAY, NO_DAY, 1 << 6, 0, 1, 1900, 2100).is_err());
@@ -434,7 +442,7 @@ mod tests {
 
     #[test]
     fn matcher_reads_updated_native_constraints() {
-        let date = NaiveDate::from_ymd_opt(2026, 9, 26).unwrap();
+        let date = CivilDate::constant(2026, 9, 26);
         let initial = Constraints {
             minimum: None,
             maximum: None,

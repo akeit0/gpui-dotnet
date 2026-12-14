@@ -5,8 +5,8 @@ namespace Gpui.Editor;
 internal static class EditorSchema
 {
     internal const string ExtensionId = "gpui.net.editor";
-    internal const uint SchemaVersion = 6u;
-    internal const ulong SchemaHash = 0x5441198555E07694UL;
+    internal const uint SchemaVersion = 7u;
+    internal const ulong SchemaHash = 0x42DEE499E03484F5UL;
 
     internal static class Editor
     {
@@ -16,6 +16,7 @@ internal static class EditorSchema
         internal const uint FlagLineNumbers = 1u << 2;
         internal const uint FlagFolding = 1u << 3;
         internal const uint FlagShowWhitespace = 1u << 4;
+        internal const uint FlagRightGutter = 1u << 5;
         internal const ushort CommandBootstrap = 1;
         internal const ushort CommandFocus = 2;
         internal const ushort CommandSetSelection = 3;
@@ -28,9 +29,10 @@ internal static class EditorSchema
             | FlagReadOnly
             | FlagLineNumbers
             | FlagFolding
-            | FlagShowWhitespace;
+            | FlagShowWhitespace
+            | FlagRightGutter;
 
-        internal static string EncodeConfiguration(uint flags, string language, ulong changedEvent, ulong commandRejectedEvent, float lineNumberWidth)
+        internal static string EncodeConfiguration(uint flags, string language, ulong changedEvent, ulong commandRejectedEvent)
         {
             if ((flags & ~KnownFlags) != 0)
             {
@@ -41,11 +43,7 @@ internal static class EditorSchema
             {
                 throw new global::System.ArgumentException("Extension configuration strings cannot contain NUL or newline characters.", nameof(language));
             }
-            if (!float.IsFinite(lineNumberWidth))
-            {
-                throw new global::System.ArgumentOutOfRangeException(nameof(lineNumberWidth), "Extension configuration numbers must be finite.");
-            }
-            return global::System.String.Create(global::System.Globalization.CultureInfo.InvariantCulture, $"{flags}\n{language}\n{changedEvent}\n{commandRejectedEvent}\n{lineNumberWidth}");
+            return global::System.String.Create(global::System.Globalization.CultureInfo.InvariantCulture, $"{flags}\n{language}\n{changedEvent}\n{commandRejectedEvent}");
         }
     }
 }

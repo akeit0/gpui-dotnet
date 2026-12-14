@@ -28,10 +28,9 @@ public sealed record EditorOptions
     public bool LineNumbers { get; init; } = true;
 
     /// <summary>
-    /// Optional fixed width of the line-number column. When omitted, the native editor sizes it
-    /// from the document's line count. Folding controls reserve separate space.
+    /// Place line numbers and folding controls on the right edge of the editor.
     /// </summary>
-    public Pixels? LineNumberWidth { get; init; }
+    public bool RightGutter { get; init; }
 
     public bool Folding { get; init; } = true;
     public bool ShowWhitespace { get; init; }
@@ -437,21 +436,13 @@ public static class EditorElements
         flags |= options.LineNumbers ? EditorSchema.Editor.FlagLineNumbers : 0;
         flags |= options.Folding ? EditorSchema.Editor.FlagFolding : 0;
         flags |= options.ShowWhitespace ? EditorSchema.Editor.FlagShowWhitespace : 0;
-        var lineNumberWidth = options.LineNumberWidth?.Value ?? 0;
-        if (!float.IsFinite(lineNumberWidth) || lineNumberWidth < 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(options),
-                "The editor line-number width must be finite and non-negative."
-            );
-        }
+        flags |= options.RightGutter ? EditorSchema.Editor.FlagRightGutter : 0;
 
         return EditorSchema.Editor.EncodeConfiguration(
             flags,
             options.Language,
             changedEventToken,
-            commandRejectedEventToken,
-            lineNumberWidth
+            commandRejectedEventToken
         );
     }
 }

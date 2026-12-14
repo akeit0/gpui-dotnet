@@ -5,8 +5,7 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, AppContext, Bounds, Element, ElementId, Entity, IntoElement, Pixels, Point,
-    Window,
+    AnyElement, App, AppContext, Bounds, Element, ElementId, Entity, Pixels, Point, Window,
 };
 use gpui_base::PopoverState;
 
@@ -177,13 +176,6 @@ pub(crate) struct Guard {
     pub(crate) id: u64,
     pub(crate) stack: Rc<crate::overlay::OverlayStack>,
     pub(crate) token: crate::overlay::OverlayToken,
-}
-
-impl IntoElement for Guard {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Guard {

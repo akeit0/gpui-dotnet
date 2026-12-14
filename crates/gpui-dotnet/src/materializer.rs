@@ -12,7 +12,7 @@ use gpui::{
     FontWeight, Hsla, ImageSource, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent,
     Length, ListOffset, ListState, ModifiersChangedEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement, PathBuilder, PathStyle, Pixels,
-    ScrollWheelEvent, SharedString, StatefulInteractiveElement, Styled, StyledImage, TextAlign,
+    ScrollEvent, SharedString, StatefulInteractiveElement, Styled, StyledImage, TextAlign,
     TextOverflow, WeakFocusHandle, Window, WindowControlArea, anchored, canvas, deferred, div, img,
     list, point, px, relative, rgba,
 };
@@ -1824,34 +1824,37 @@ fn prepare_drawing(node_id: u32, snapshot: &ValidatedSnapshot) -> impl IntoEleme
             let max_padding =
                 (f32::from(bounds.size.width).min(f32::from(bounds.size.height)) / 2.0).max(0.0);
             let drawing_bounds = bounds.inset(px(padding.min(max_padding)));
-            cache.borrow_mut().prepare(node_id, drawing_bounds, || {
-                let mut painted = Vec::with_capacity(path_count * 2);
-                for operations in commands.paths() {
-                    if let Some(fill) = last_op_in(operations, OP_PATH_FILL_RGBA) {
-                        let rule = match last_op_in(operations, OP_PATH_FILL_RULE).map(|op| op.a) {
-                            Some(1) => FillRule::EvenOdd,
-                            _ => FillRule::NonZero,
-                        };
-                        let paint = DrawingPaint::Fill { rule };
-                        if let Some(path) =
-                            build_drawing_path(operations, drawing_bounds, view_box, paint)
-                        {
-                            painted.push((path, fill.a as u32));
+            cache
+                .borrow_mut()
+                .prepare(node_id, drawing_bounds, commands.len(), || {
+                    let mut painted = Vec::with_capacity(path_count * 2);
+                    for operations in commands.paths() {
+                        if let Some(fill) = last_op_in(operations, OP_PATH_FILL_RGBA) {
+                            let rule =
+                                match last_op_in(operations, OP_PATH_FILL_RULE).map(|op| op.a) {
+                                    Some(1) => FillRule::EvenOdd,
+                                    _ => FillRule::NonZero,
+                                };
+                            let paint = DrawingPaint::Fill { rule };
+                            if let Some(path) =
+                                build_drawing_path(operations, drawing_bounds, view_box, paint)
+                            {
+                                painted.push((path, fill.a as u32));
+                            }
+                        }
+                        if let Some(stroke) = last_op_in(operations, OP_PATH_STROKE_RGBA) {
+                            let width = last_op_in(operations, OP_PATH_STROKE_WIDTH_PX)
+                                .map_or(1.0, |op| f32::from_bits(op.a as u32));
+                            let paint = DrawingPaint::Stroke { width };
+                            if let Some(path) =
+                                build_drawing_path(operations, drawing_bounds, view_box, paint)
+                            {
+                                painted.push((path, stroke.a as u32));
+                            }
                         }
                     }
-                    if let Some(stroke) = last_op_in(operations, OP_PATH_STROKE_RGBA) {
-                        let width = last_op_in(operations, OP_PATH_STROKE_WIDTH_PX)
-                            .map_or(1.0, |op| f32::from_bits(op.a as u32));
-                        let paint = DrawingPaint::Stroke { width };
-                        if let Some(path) =
-                            build_drawing_path(operations, drawing_bounds, view_box, paint)
-                        {
-                            painted.push((path, stroke.a as u32));
-                        }
-                    }
-                }
-                painted
-            })
+                    painted
+                })
         },
         |_, painted, window, _| match std::rc::Rc::try_unwrap(painted) {
             Ok(paths) => {
@@ -1875,10 +1878,11 @@ fn build_drawing_path(
     bounds: gpui::Bounds<Pixels>,
     view_box: Option<DrawingViewBox>,
     paint: DrawingPaint,
-) -> Option<gpui::Path<Pixels>> {
+) -> Option<gpui::Path> {
     let mut builder = match paint {
-        DrawingPaint::Fill { rule, .. } => PathBuilder::fill()
-            .with_style(PathStyle::Fill(FillOptions::default().with_fill_rule(rule))),
+        DrawingPaint::Fill { rule, .. } => {
+            PathBuilder::fill().with_style(PathStyle::Fill(FillOptions { fill_rule: rule }))
+        }
         DrawingPaint::Stroke { width, .. } => PathBuilder::stroke(px(width)),
     };
     if matches!(paint, DrawingPaint::Stroke { .. }) {
@@ -2136,13 +2140,6 @@ impl CollectionItem {
         if token != 0 {
             self.context_menu = Some((token, menus, resource));
         }
-        self
-    }
-}
-
-impl IntoElement for CollectionItem {
-    type Element = Self;
-    fn into_element(self) -> Self {
         self
     }
 }
@@ -4266,7 +4263,7 @@ mod tests {
                 .unwrap()
         });
         assert!(!std::rc::Rc::ptr_eq(&before, &resized));
-        assert_ne!(before[0].0.bounds, resized[0].0.bounds);
+        assert_ne!(format!("{:?}", before[0].0), format!("{:?}", resized[0].0));
 
         let mut changed = drawing_frame_arena(1, 64, true);
         changed.point(0, OP_DRAWING_VIEW_BOX_SIZE, 256., 128.);
@@ -4293,7 +4290,7 @@ mod tests {
         });
         assert_eq!(updated.len(), 2);
         assert_eq!((updated[0].1, updated[1].1), (0xAABBCCFF, 0x445566FF));
-        assert_ne!(updated[1].0.bounds, resized[0].0.bounds);
+        assert_ne!(format!("{:?}", updated[1].0), format!("{:?}", resized[0].0));
         // Cached results must be identical to a fresh build with current inputs.
         window_cx.update(|_, cx| {
             let snapshot = &view.read(cx).snapshots[0];
@@ -4315,12 +4312,7 @@ mod tests {
             .enumerate()
             {
                 let fresh = build_drawing_path(operations, bounds, view_box, paint).unwrap();
-                assert_eq!(fresh.bounds, updated[index].0.bounds);
-                assert_eq!(fresh.vertices.len(), updated[index].0.vertices.len());
-                for (fresh, cached) in fresh.vertices.iter().zip(&updated[index].0.vertices) {
-                    assert_eq!(fresh.xy_position, cached.xy_position);
-                    assert_eq!(fresh.st_position, cached.st_position);
-                }
+                assert_eq!(format!("{fresh:?}"), format!("{:?}", updated[index].0));
             }
         });
         let weak = std::rc::Rc::downgrade(&old_cache);

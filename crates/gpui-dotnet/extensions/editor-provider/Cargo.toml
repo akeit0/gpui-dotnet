@@ -9,13 +9,13 @@ name = "gpui_dotnet_editor_provider"
 crate-type = ["rlib"]
 
 [dependencies]
-gpui = { package = "gpui-pre", version = "0.3.1" }
-gpui-component = { path = "../../../../external/gpui-kit/crates/component", features = ["tree-sitter-rust"] }
+gpui.workspace = true
+gpui-component = { workspace = true, features = ["tree-sitter-rust"] }
 gpui-dotnet = { path = "../.." }
 ropey = "=2.0.0-beta.1"
 
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "0.3.1", features = ["test-support"] }
+gpui = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

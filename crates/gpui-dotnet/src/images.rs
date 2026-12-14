@@ -666,7 +666,7 @@ mod tests {
         let source = image_resource(dir.join("a.bmp").to_string_lossy().as_ref());
 
         let cache = cx.update(ManagedImageCache::new);
-        let (_view, window) = cx.add_window_view(|_, _| ImageProbe {
+        let (view, window) = cx.add_window_view(|_, _| ImageProbe {
             cache: Some(cache.clone()),
             sources: vec![source.clone()],
         });
@@ -688,6 +688,12 @@ mod tests {
                 cache.retain_live(&HashSet::new(), window, cx)
             });
         });
+        // GPUI keeps atlas entries alive while the displayed frame references them.
+        view.update(&mut window.cx, |probe, cx| {
+            probe.sources.clear();
+            cx.notify();
+        });
+        redraw(window);
         window.update(|window, cx| {
             // Spilled bytes stay cached within budget, but the texture is gone: back-navigation
             // re-uploads from RAM instead of re-decoding from disk.
@@ -731,22 +737,25 @@ mod tests {
         });
         window.update(|_, cx| assert_eq!(cache.read(cx).len(), 1));
 
-        // Explicit eviction drops decoded bytes and the GPU texture ...
+        // Decoded bytes leave immediately. The displayed frame still owns its texture.
         window.update(|window, cx| {
             assert!(cache.update(cx, |cache, cx| cache.evict_path(&source, window, cx)));
         });
         window.update(|window, cx| {
             assert_eq!(cache.read(cx).len(), 0);
-            assert!(!window.has_image_atlas_entry(&image));
+            assert!(window.has_image_atlas_entry(&image));
         });
 
-        // ... and the next paint reloads the file from disk.
+        // A new paint reloads the file and retires the old texture.
         assert!(pump_until_loaded(
             window,
             &cache,
             std::slice::from_ref(&source)
         ));
-        window.update(|_, cx| assert_eq!(cache.read(cx).len(), 1));
+        window.update(|window, cx| {
+            assert_eq!(cache.read(cx).len(), 1);
+            assert!(!window.has_image_atlas_entry(&image));
+        });
     }
 
     #[gpui::test]

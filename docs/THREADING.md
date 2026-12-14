@@ -104,6 +104,9 @@ or follows its Open in native ingress. Title, size, activation and setting chang
 ordering point. Native calls run outside the model lock and enqueue work without waiting for the
 GPUI thread; user callbacks are not part of successful enqueueing. Native closure or open failure
 retires the window and its root, including when a Close was already requested.
+The foreground command loop awaits each GPUI window creation before dequeuing the next
+command. Registration precedes the opened callback. Startup drains the initial queue
+before activating the application and reporting readiness.
 
 | Operation | Thread contract |
 | --- | --- |

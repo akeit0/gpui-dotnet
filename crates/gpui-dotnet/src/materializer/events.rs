@@ -459,25 +459,24 @@ where
         let token = bindings.scroll_wheel;
         // Opt-in only: retained Scroll resources keep owning wheel deltas
         // natively; this observes without consuming.
-        element =
-            element.on_scroll_wheel(cx.listener(move |this, event: &ScrollWheelEvent, _, cx| {
-                let (delta_x, delta_y, units) = match &event.delta {
-                    gpui::ScrollDelta::Pixels(point) => (point.x.into(), point.y.into(), 0),
-                    gpui::ScrollDelta::Lines(point) => (point.x, point.y, 1),
-                };
-                let status = invoke_scroll_wheel_control_event(
-                    this.callbacks,
-                    this.view_id,
-                    token,
-                    event.position.x.into(),
-                    event.position.y.into(),
-                    delta_x,
-                    delta_y,
-                    units,
-                    modifiers_flags(&event.modifiers),
-                );
-                this.after_click(status, cx);
-            }));
+        element = element.on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
+            let (delta_x, delta_y, units) = match &event.delta {
+                gpui::ScrollDelta::Pixels(point) => (point.x.into(), point.y.into(), 0),
+                gpui::ScrollDelta::Lines(point) => (point.x, point.y, 1),
+            };
+            let status = invoke_scroll_wheel_control_event(
+                this.callbacks,
+                this.view_id,
+                token,
+                event.position.x.into(),
+                event.position.y.into(),
+                delta_x,
+                delta_y,
+                units,
+                modifiers_flags(&event.modifiers),
+            );
+            this.after_click(status, cx);
+        }));
     }
     if bindings.file_drop != 0 {
         let token = bindings.file_drop;

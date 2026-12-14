@@ -5,15 +5,17 @@ use std::{
 
 use gpui::{
     AnyElement, App, AppContext as _, Entity, Hsla, IntoElement as _, SharedString, Styled as _,
-    Subscription, Window, px, rgba,
+    Subscription, Window, rgba,
 };
+use gpui_component::Side;
 use gpui_component::input::{Editor, EditorState, InputEvent};
 use gpui_dotnet::extension::{
-    NativeExtension, NativeExtensionCommand, NativeExtensionDescriptor, NativeExtensionEventEmitter,
-    NativeExtensionRequest, NativeExtensionStore, ResolvedTheme,
+    NativeExtension, NativeExtensionCommand, NativeExtensionDescriptor,
+    NativeExtensionEventEmitter, NativeExtensionRequest, NativeExtensionStore, ResolvedTheme,
 };
 use ropey::Rope;
 
+#[rustfmt::skip]
 #[path = "editor_schema.g.rs"]
 mod editor_schema;
 
@@ -23,8 +25,8 @@ use editor_schema::{
     COMPONENT_EDITOR, EDITOR_COMMAND_APPLY_EDIT, EDITOR_COMMAND_BOOTSTRAP, EDITOR_COMMAND_FOCUS,
     EDITOR_COMMAND_REPLACE_DOCUMENT, EDITOR_COMMAND_SET_SELECTION, EDITOR_EVENT_CHANGED,
     EDITOR_EVENT_COMMAND_REJECTED, EDITOR_FLAG_DISABLED, EDITOR_FLAG_FOLDING,
-    EDITOR_FLAG_LINE_NUMBERS, EDITOR_FLAG_READ_ONLY, EDITOR_FLAG_SHOW_WHITESPACE,
-    EditorConfiguration,
+    EDITOR_FLAG_LINE_NUMBERS, EDITOR_FLAG_READ_ONLY, EDITOR_FLAG_RIGHT_GUTTER,
+    EDITOR_FLAG_SHOW_WHITESPACE, EditorConfiguration,
 };
 
 const EDITOR_CHANGE_ORIGIN_USER: u16 = 0;
@@ -115,7 +117,6 @@ fn color(value: u32) -> Hsla {
 struct RetainedEditor {
     state: Entity<EditorState>,
     flags: Rc<Cell<u32>>,
-    line_number_width: Rc<Cell<Option<f32>>>,
     bootstrapped: Rc<Cell<bool>>,
     events: Rc<EditorEventState>,
     _subscription: Rc<Subscription>,
@@ -303,18 +304,18 @@ impl NativeExtension for EditorExtension {
         let Some(configuration) = EditorConfiguration::parse(&request.configuration) else {
             return Err("The editor declaration has invalid configuration.".into());
         };
-        if configuration.line_number_width < 0. {
-            return Err("The editor line-number width cannot be negative.".into());
-        }
-        let line_number_width =
-            (configuration.line_number_width > 0.).then_some(configuration.line_number_width);
+        let gutter = if configuration.flags & EDITOR_FLAG_RIGHT_GUTTER != 0 {
+            Side::Right
+        } else {
+            Side::Left
+        };
 
         let resource = resources.get_or_insert_with(&request.resource_key, || {
             let state = cx.new(|cx| {
                 EditorState::new(window, cx)
                     .language(configuration.language)
                     .line_number(configuration.flags & EDITOR_FLAG_LINE_NUMBERS != 0)
-                    .line_number_width(line_number_width.map(px))
+                    .gutter_side(gutter)
                     .folding(configuration.flags & EDITOR_FLAG_FOLDING != 0)
                     .show_whitespaces(configuration.flags & EDITOR_FLAG_SHOW_WHITESPACE != 0)
             });
@@ -338,7 +339,6 @@ impl NativeExtension for EditorExtension {
             RetainedEditor {
                 state,
                 flags: Rc::new(Cell::new(configuration.flags)),
-                line_number_width: Rc::new(Cell::new(line_number_width)),
                 bootstrapped: Rc::new(Cell::new(false)),
                 events,
                 _subscription: Rc::new(subscription),
@@ -463,6 +463,9 @@ impl NativeExtension for EditorExtension {
         let previous_flags = resource.flags.replace(configuration.flags);
         if previous_flags != configuration.flags {
             resource.state.update(cx, |state, cx| {
+                if (previous_flags ^ configuration.flags) & EDITOR_FLAG_RIGHT_GUTTER != 0 {
+                    state.set_gutter_side(gutter, cx);
+                }
                 if previous_flags & EDITOR_FLAG_LINE_NUMBERS
                     != configuration.flags & EDITOR_FLAG_LINE_NUMBERS
                 {
@@ -488,16 +491,6 @@ impl NativeExtension for EditorExtension {
             });
         }
 
-        if resource
-            .line_number_width
-            .replace(line_number_width)
-            != line_number_width
-        {
-            resource.state.update(cx, |state, cx| {
-                state.set_line_number_width(line_number_width.map(px), window, cx);
-            });
-        }
-
         Ok(Editor::new(&resource.state)
             .disabled(configuration.flags & EDITOR_FLAG_DISABLED != 0)
             .readonly(configuration.flags & EDITOR_FLAG_READ_ONLY != 0)
@@ -514,28 +507,16 @@ mod tests {
 
     #[test]
     fn parses_editor_configuration() {
-        let configuration = EditorConfiguration::parse("12\nrust\n42\n43\n64").unwrap();
+        let configuration = EditorConfiguration::parse("44\nrust\n42\n43").unwrap();
         assert_eq!(
             configuration.flags,
-            EDITOR_FLAG_LINE_NUMBERS | EDITOR_FLAG_FOLDING
+            EDITOR_FLAG_LINE_NUMBERS | EDITOR_FLAG_FOLDING | EDITOR_FLAG_RIGHT_GUTTER
         );
         assert_eq!(configuration.language, "rust");
         assert_eq!(configuration.changed_event, 42);
         assert_eq!(configuration.command_rejected_event, 43);
-        assert_eq!(configuration.line_number_width, 64.);
-        assert_eq!(
-            EditorConfiguration::parse("12\nrust\n42\n43\n0")
-                .unwrap()
-                .line_number_width,
-            0.
-        );
-        assert!(EditorConfiguration::parse("32\nrust\n42\n43\n64").is_none());
-        assert_eq!(
-            EditorConfiguration::parse("12\nrust\n42\n43\n-1")
-                .unwrap()
-                .line_number_width,
-            -1.
-        );
+        assert!(EditorConfiguration::parse("64\nrust\n42\n43").is_none());
+        assert!(EditorConfiguration::parse("12\nrust\n42\n43\n64").is_none());
         assert!(EditorConfiguration::parse("12\nrust\n42").is_none());
     }
 

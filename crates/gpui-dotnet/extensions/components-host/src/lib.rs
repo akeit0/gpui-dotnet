@@ -78,6 +78,7 @@ use gpui_dotnet::{
 use gpui_dotnet_editor_provider::EDITOR_EXTENSION;
 
 mod accordion;
+#[rustfmt::skip]
 #[path = "component_schema.g.rs"]
 mod component_schema;
 mod dates;
@@ -211,7 +212,7 @@ impl NativeExtension for ComponentsExtension {
             COMPONENT_ALERT => alert(request),
             COMPONENT_GROUP_BOX => group_box(request),
             COMPONENT_LABEL => label(request),
-            COMPONENT_KBD => kbd(request),
+            COMPONENT_KBD => kbd(request, cx),
             COMPONENT_LINK => link(request),
             COMPONENT_AVATAR => avatar(request),
             COMPONENT_SHIMMER_TEXT => shimmer_text(request),
@@ -1307,11 +1308,11 @@ fn label(request: NativeExtensionRequest) -> Result<AnyElement, SharedString> {
     Ok(component.into_any_element())
 }
 
-fn kbd(request: NativeExtensionRequest) -> Result<AnyElement, SharedString> {
+fn kbd(request: NativeExtensionRequest, cx: &App) -> Result<AnyElement, SharedString> {
     no_children(&request)?;
     let config = KbdConfiguration::parse(&request.configuration)
         .ok_or_else(|| SharedString::from("Invalid Kbd configuration."))?;
-    let stroke = Keystroke::parse(config.keystroke)
+    let stroke = Keystroke::parse_with_os(config.keystroke, cx.platform_info().os)
         .map_err(|error| SharedString::from(format!("Invalid Kbd keystroke: {error}")))?;
     let mut component = Kbd::new(stroke).appearance(config.appearance);
     if config.outline {

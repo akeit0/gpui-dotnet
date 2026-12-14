@@ -864,57 +864,146 @@ pub fn run(application_id: u64, callbacks: ManagedCallbacks) -> i32 {
             })
             .detach();
 
-            while let Ok(command) = receiver.try_recv() {
-                apply_application_command(
-                    command,
+            // GPUI schedules open_window on the foreground executor. Await each open
+            // in FIFO order before processing commands targeting that window.
+            cx.spawn(async move |cx| {
+                process_application_commands(
                     cx,
+                    receiver,
                     application_id,
                     callbacks,
                     &windows,
                     &theme,
                     &application_status_in_app,
-                );
-            }
-
-            if windows.borrow().is_empty() {
-                record_status(&application_status_in_app, -24);
-                cx.quit();
-                return;
-            }
-
-            let command_windows = Rc::clone(&windows);
-            let command_theme = Rc::clone(&theme);
-            let command_status = Arc::clone(&application_status_in_app);
-            cx.spawn(async move |cx| {
-                while let Ok(command) = receiver.recv().await {
-                    cx.update(|cx| {
-                        apply_application_command(
-                            command,
-                            cx,
-                            application_id,
-                            callbacks,
-                            &command_windows,
-                            &command_theme,
-                            &command_status,
-                        );
-                    });
-                }
+                )
+                .await;
             })
             .detach();
-
-            cx.activate(true);
-            let ready_status = unsafe {
-                callbacks
-                    .application_ready
-                    .expect("validated application-ready callback")(application_id)
-            };
-            if ready_status != 0 {
-                record_status(&application_status_in_app, ready_status);
-                cx.quit();
-            }
         });
 
     application_status.load(Ordering::Acquire)
+}
+
+async fn process_application_commands(
+    cx: &mut gpui::AsyncApp,
+    receiver: Receiver<ApplicationCommand>,
+    application_id: u64,
+    callbacks: ManagedCallbacks,
+    windows: &ManagedWindows,
+    theme: &SharedTheme,
+    status: &AtomicI32,
+) {
+    let dispatch = async |command, cx: &mut gpui::AsyncApp| {
+        dispatch_command_on_ui(
+            command,
+            cx,
+            application_id,
+            callbacks,
+            windows,
+            theme,
+            status,
+        )
+        .await;
+    };
+    while let Ok(command) = receiver.try_recv() {
+        dispatch(command, cx).await;
+    }
+    // A failed open does not decide startup while other windows are still queued.
+    if windows.borrow().is_empty() {
+        record_status(status, -24);
+        cx.update(|cx| cx.quit());
+        return;
+    }
+
+    cx.update(|cx| cx.activate(true));
+    let ready = unsafe {
+        callbacks
+            .application_ready
+            .expect("validated application-ready callback")(application_id)
+    };
+    if ready != 0 {
+        record_status(status, ready);
+        cx.update(|cx| cx.quit());
+        return;
+    }
+    while let Ok(command) = receiver.recv().await {
+        dispatch(command, cx).await;
+    }
+}
+
+async fn dispatch_command_on_ui(
+    command: ApplicationCommand,
+    cx: &mut gpui::AsyncApp,
+    application_id: u64,
+    callbacks: ManagedCallbacks,
+    windows: &ManagedWindows,
+    theme: &SharedTheme,
+    application_status: &AtomicI32,
+) {
+    if let ApplicationCommand::Open {
+        window_id,
+        title,
+        left,
+        top,
+        width,
+        height,
+        activate,
+        title_bar_style,
+        initial_state,
+        minimum_size,
+    } = command
+    {
+        let result = open_managed_window(
+            cx,
+            windows,
+            window_id,
+            callbacks,
+            &title,
+            left.zip(top),
+            width,
+            height,
+            activate,
+            title_bar_style,
+            initial_state,
+            minimum_size,
+            theme.clone(),
+        )
+        .await;
+        match result {
+            Ok(()) => {
+                let status = unsafe {
+                    callbacks
+                        .window_opened
+                        .expect("validated window-opened callback")(
+                        application_id, window_id
+                    )
+                };
+                record_status(application_status, status);
+            }
+            Err(status) => {
+                record_status(application_status, status);
+                report_window_closed(
+                    application_id,
+                    window_id,
+                    status,
+                    callbacks,
+                    application_status,
+                );
+            }
+        }
+    } else {
+        cx.update(|cx| {
+            apply_application_command(
+                command,
+                cx,
+                application_id,
+                callbacks,
+                windows,
+                theme,
+                application_status,
+            )
+        });
+    }
 }
 
 fn apply_application_command(
@@ -998,59 +1087,7 @@ fn apply_application_command(
                 });
             }
         }
-        ApplicationCommand::Open {
-            window_id,
-            title,
-            left,
-            top,
-            width,
-            height,
-            activate,
-            title_bar_style,
-            initial_state,
-            minimum_size,
-        } => {
-            let result = open_managed_window(
-                cx,
-                windows,
-                window_id,
-                callbacks,
-                &title,
-                left.zip(top),
-                width,
-                height,
-                activate,
-                title_bar_style,
-                initial_state,
-                minimum_size,
-                theme.clone(),
-            );
-            match result {
-                Ok(()) => {
-                    let status = unsafe {
-                        callbacks
-                            .window_opened
-                            .expect("validated window-opened callback")(
-                            application_id, window_id
-                        )
-                    };
-                    record_status(application_status, status);
-                }
-                Err(status) => {
-                    record_status(application_status, status);
-                    report_window_closed(
-                        application_id,
-                        window_id,
-                        status,
-                        callbacks,
-                        application_status,
-                    );
-                    if windows.borrow().is_empty() {
-                        cx.quit();
-                    }
-                }
-            }
-        }
+        ApplicationCommand::Open { .. } => unreachable!("handled by the async command loop"),
         ApplicationCommand::Close(window_id) => {
             if let Some(handle) = managed_window_handle(windows, window_id) {
                 let _ = handle.update(cx, |_, window, _| window.remove_window());
@@ -1166,8 +1203,8 @@ fn toggle_window_maximize(window: &mut Window) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn open_managed_window(
-    cx: &mut App,
+async fn open_managed_window(
+    cx: &mut gpui::AsyncApp,
     windows: &ManagedWindows,
     window_id: u64,
     callbacks: ManagedCallbacks,
@@ -1198,7 +1235,7 @@ fn open_managed_window(
     )?;
 
     let bounds = position.map_or_else(
-        || Bounds::centered(None, size(px(width), px(height)), cx),
+        || cx.update(|cx| Bounds::centered(None, size(px(width), px(height)), cx)),
         |(left, top)| Bounds::new(point(px(left), px(top)), size(px(width), px(height))),
     );
     let titlebar = match title_bar_style {
@@ -1263,6 +1300,7 @@ fn open_managed_window(
                 view
             },
         )
+        .await
         .map_err(|_| -45)?;
 
     let handle = AnyWindowHandle::from(handle);
@@ -1555,6 +1593,91 @@ mod tests {
                 )
                 .child(div().track_focus(&self.outside))
         }
+    }
+
+    #[gpui::test]
+    async fn startup_awaits_window_registration_before_readiness(cx: &mut gpui::TestAppContext) {
+        static PHASE: AtomicI32 = AtomicI32::new(0);
+        const BUSY: u64 = 0xA11CD;
+        unsafe extern "C" fn closed(_: u64, id: u64, status: i32) -> i32 {
+            if id == BUSY && status == -30 {
+                PHASE.store(1, Ordering::SeqCst);
+            }
+            0
+        }
+        unsafe extern "C" fn opened(_: u64, _: u64) -> i32 {
+            PHASE
+                .compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst)
+                .map_or(-1, |_| 0)
+        }
+        unsafe extern "C" fn ready(_: u64) -> i32 {
+            PHASE
+                .compare_exchange(2, 3, Ordering::SeqCst, Ordering::SeqCst)
+                .map_or(-2, |_| 0)
+        }
+        unsafe extern "C" fn render(
+            _: u64,
+            _: *mut crate::abi::RenderArena,
+            _: *mut u32,
+            _: *mut u64,
+        ) -> i32 {
+            // Exercise window startup without publishing a managed frame.
+            -1
+        }
+        unsafe extern "C" fn complete(_: u64, _: u64, _: i32) -> i32 {
+            0
+        }
+        PHASE.store(0, Ordering::SeqCst);
+        cx.update(gpui_base::init);
+        let mut callbacks: ManagedCallbacks = unsafe { std::mem::zeroed() };
+        callbacks.window_closed = Some(closed);
+        callbacks.window_opened = Some(opened);
+        callbacks.application_ready = Some(ready);
+        callbacks.render = Some(render);
+        callbacks.render_completed = Some(complete);
+        // Reserve the first session ID to fail its open before GPUI creates a window.
+        let _busy = ViewRegistration::new(
+            BUSY,
+            ViewNotifier {
+                sender: async_channel::bounded(1).0,
+                invalidate_pending: Arc::default(),
+                presence: Arc::default(),
+            },
+        )
+        .unwrap();
+        let (sender, receiver) = async_channel::bounded(2);
+        let window_id = 0xA11CE;
+        let open = |window_id| ApplicationCommand::Open {
+            window_id,
+            title: "Startup".into(),
+            left: None,
+            top: None,
+            width: 300.,
+            height: 200.,
+            activate: false,
+            title_bar_style: WindowTitleBarStyle::System,
+            initial_state: WindowInitialState::Normal,
+            minimum_size: None,
+        };
+        sender.try_send(open(BUSY)).unwrap();
+        sender.try_send(open(window_id)).unwrap();
+        drop(sender);
+        let windows = ManagedWindows::default();
+        let status = AtomicI32::new(0);
+        process_application_commands(
+            &mut cx.to_async(),
+            receiver,
+            1,
+            callbacks,
+            &windows,
+            &Rc::default(),
+            &status,
+        )
+        .await;
+        assert_eq!(status.load(Ordering::Acquire), -30);
+        assert_eq!(PHASE.load(Ordering::SeqCst), 3);
+        assert!(managed_window_handle(&windows, BUSY).is_none());
+        assert!(managed_window_handle(&windows, window_id).is_some());
     }
 
     #[gpui::test]
