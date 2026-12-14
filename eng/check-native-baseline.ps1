@@ -22,7 +22,7 @@ try {
             $flags = @('--no-default-features', '--features', 'gpui-fast')
             $platform = 'gpui-fast-platform'
         }
-        $tree = cargo tree --locked --workspace --manifest-path crates/gpui-dotnet/Cargo.toml --prefix none --format '{p}' @flags
+        $tree = cargo tree --color never --locked --workspace --manifest-path crates/gpui-dotnet/Cargo.toml --prefix none --format '{p}' @flags
         if ($LASTEXITCODE -ne 0) { throw "Cannot resolve the $engine dependency graph." }
         # Both packages export the same Rust crate names. Reject a mixed runtime even
         # when Cargo would resolve each individual package without ambiguity.
