@@ -630,7 +630,7 @@ fn item_context_menu_uses_stable_identity_and_expires_with_its_displayed_anchor(
             5 => cx.simulate_keystrokes("escape"),
             6 => cx.simulate_click(point(px(290.), px(220.)), Default::default()),
             7 => {
-                cx.simulate_event(gpui::ScrollWheelEvent {
+                cx.simulate_event(gpui::ScrollEvent {
                     position: point(px(100.), px(100.)),
                     delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-40.))),
                     ..Default::default()

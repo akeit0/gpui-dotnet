@@ -47,6 +47,10 @@ impl DrawingCommandPool {
 }
 
 impl DrawingCommands {
+    pub(crate) fn len(&self) -> usize {
+        self.operations.len()
+    }
+
     pub(crate) fn extend_from_slice(&mut self, operations: &[OpRecord]) {
         self.operations.extend_from_slice(operations);
     }

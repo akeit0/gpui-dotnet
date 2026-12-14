@@ -13,10 +13,11 @@ implements the retained `gpui-component` Editor and is linked into
 `gpui-dotnet-components-host` alongside the wider component catalog.
 
 The current probe supports a one-shot UTF-8 document bootstrap, an initial language identifier,
-disabled/read-only state, line numbers, an optional fixed line-number column width, folding,
+disabled/read-only state, line numbers, left or right gutter placement, folding,
 whitespace visibility, and opt-in typed callbacks. The optional native host currently bundles the
-Rust Tree-sitter grammar; other language identifiers degrade to plain text. Without a fixed width,
-the native editor sizes the number column from the document line count. Rust retains the Rope,
+Rust Tree-sitter grammar. Other languages fall back to plain text. The native editor sizes
+the number column from the line count. Set `EditorOptions.RightGutter` to move the gutter
+without replacing the keyed editor. Rust retains the Rope,
 incremental parse state, selection, undo history, scrolling, focus, and IME state. Each native or
 managed editing transaction increments the document revision and reports one minimal contiguous
 UTF-8 replacement. The controller proves focus, revision-checked selection, whole-document

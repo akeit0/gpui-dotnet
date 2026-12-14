@@ -8,14 +8,20 @@ publish = false
 name = "gpui_dotnet_editor_provider"
 crate-type = ["rlib"]
 
+[features]
+default = ["official"]
+official = ["dep:gpui", "gpui-dotnet/official", "gpui-component/gpui-pre"]
+gpui-fast = ["dep:gpui-fast", "gpui-dotnet/gpui-fast", "gpui-component/gpui-fast"]
+
 [dependencies]
-gpui = { package = "gpui-pre", version = "0.3.1" }
-gpui-component = { path = "../../../../external/gpui-kit/crates/component", features = ["tree-sitter-rust"] }
-gpui-dotnet = { path = "../.." }
+gpui = { workspace = true, optional = true }
+gpui-fast = { workspace = true, optional = true }
+gpui-component = { workspace = true, features = ["tree-sitter-rust"] }
+gpui-dotnet.workspace = true
 ropey = "=2.0.0-beta.1"
 
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "0.3.1", features = ["test-support"] }
+gpui-component = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

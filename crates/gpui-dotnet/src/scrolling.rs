@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, ElementId, InteractiveElement, ParentElement, Pixels, Point, ScrollWheelEvent, Size,
-    Styled, Window, canvas, div, point, px, size,
+    Bounds, ElementId, InteractiveElement, ParentElement, Pixels, Point, ScrollEvent, Size, Styled,
+    Window, canvas, div, point, px, size,
 };
 use gpui_base::{
     Scrollbar, ScrollbarAxis, ScrollbarHandle as FoundationScrollbarHandle, ScrollbarMode,
@@ -59,7 +59,7 @@ pub(crate) fn scroll_overlay(
 
     if smooth {
         let resource = resource.clone();
-        overlay = overlay.on_scroll_wheel(move |event, window, cx| {
+        overlay = overlay.on_scroll(move |event, window, cx| {
             // Pixel deltas already come from a high-resolution trackpad gesture. Let GPUI apply
             // them directly so the OS cadence is preserved and no artificial latency is added.
             if event.delta.precise() {
@@ -101,7 +101,7 @@ pub(crate) fn list_overlay(
 
     if smooth {
         let resource = resource.clone();
-        overlay = overlay.on_scroll_wheel(move |event, window, cx| {
+        overlay = overlay.on_scroll(move |event, window, cx| {
             if event.delta.precise() {
                 return;
             }
@@ -121,7 +121,7 @@ pub(crate) fn list_overlay(
     overlay
 }
 
-fn scroll_delta(event: &ScrollWheelEvent, window: &Window, axis: u32) -> Point<Pixels> {
+fn scroll_delta(event: &ScrollEvent, window: &Window, axis: u32) -> Point<Pixels> {
     let delta = event.delta.pixel_delta(window.line_height());
     match axis {
         1 => point(horizontal_wheel_delta(delta), px(0.)),

@@ -57,51 +57,54 @@ actions!(
 );
 
 pub(crate) fn init(cx: &mut App) {
+    let context =
+        std::rc::Rc::new(gpui::KeyBindingContextPredicate::parse("GpuiDotnetInput").unwrap());
+    let bind = |keys: &str, action: Box<dyn gpui::Action>| {
+        KeyBinding::load(keys, action, Some(context.clone()), false, None, cx)
+            .expect("valid built-in input shortcut")
+    };
     cx.bind_keys([
-        KeyBinding::new("backspace", Backspace, Some("GpuiDotnetInput")),
-        KeyBinding::new("delete", Delete, Some("GpuiDotnetInput")),
-        KeyBinding::new("left", Left, Some("GpuiDotnetInput")),
-        KeyBinding::new("right", Right, Some("GpuiDotnetInput")),
+        bind("backspace", Box::new(Backspace)),
+        bind("delete", Box::new(Delete)),
+        bind("left", Box::new(Left)),
+        bind("right", Box::new(Right)),
         #[cfg(target_os = "macos")]
-        KeyBinding::new("alt-left", WordLeft, Some("GpuiDotnetInput")),
+        bind("alt-left", Box::new(WordLeft)),
         #[cfg(target_os = "macos")]
-        KeyBinding::new("alt-right", WordRight, Some("GpuiDotnetInput")),
+        bind("alt-right", Box::new(WordRight)),
         #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-left", WordLeft, Some("GpuiDotnetInput")),
+        bind("ctrl-left", Box::new(WordLeft)),
         #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-right", WordRight, Some("GpuiDotnetInput")),
-        KeyBinding::new("shift-left", SelectLeft, Some("GpuiDotnetInput")),
-        KeyBinding::new("shift-right", SelectRight, Some("GpuiDotnetInput")),
+        bind("ctrl-right", Box::new(WordRight)),
+        bind("shift-left", Box::new(SelectLeft)),
+        bind("shift-right", Box::new(SelectRight)),
         #[cfg(target_os = "macos")]
-        KeyBinding::new("alt-shift-left", SelectWordLeft, Some("GpuiDotnetInput")),
+        bind("alt-shift-left", Box::new(SelectWordLeft)),
         #[cfg(target_os = "macos")]
-        KeyBinding::new("alt-shift-right", SelectWordRight, Some("GpuiDotnetInput")),
+        bind("alt-shift-right", Box::new(SelectWordRight)),
         #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-shift-left", SelectWordLeft, Some("GpuiDotnetInput")),
+        bind("ctrl-shift-left", Box::new(SelectWordLeft)),
         #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-shift-right", SelectWordRight, Some("GpuiDotnetInput")),
+        bind("ctrl-shift-right", Box::new(SelectWordRight)),
         #[cfg(target_os = "macos")]
-        KeyBinding::new("alt-backspace", DeleteWordLeft, Some("GpuiDotnetInput")),
+        bind("alt-backspace", Box::new(DeleteWordLeft)),
         #[cfg(target_os = "macos")]
-        KeyBinding::new("alt-delete", DeleteWordRight, Some("GpuiDotnetInput")),
+        bind("alt-delete", Box::new(DeleteWordRight)),
         #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-backspace", DeleteWordLeft, Some("GpuiDotnetInput")),
+        bind("ctrl-backspace", Box::new(DeleteWordLeft)),
         #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-delete", DeleteWordRight, Some("GpuiDotnetInput")),
-        KeyBinding::new("secondary-a", SelectAll, Some("GpuiDotnetInput")),
-        KeyBinding::new("home", Home, Some("GpuiDotnetInput")),
-        KeyBinding::new("end", End, Some("GpuiDotnetInput")),
-        KeyBinding::new("secondary-v", Paste, Some("GpuiDotnetInput")),
-        KeyBinding::new("secondary-x", Cut, Some("GpuiDotnetInput")),
-        KeyBinding::new("secondary-c", Copy, Some("GpuiDotnetInput")),
-        KeyBinding::new("secondary-z", Undo, Some("GpuiDotnetInput")),
-        #[cfg(target_os = "macos")]
-        KeyBinding::new("secondary-shift-z", Redo, Some("GpuiDotnetInput")),
+        bind("ctrl-delete", Box::new(DeleteWordRight)),
+        bind("secondary-a", Box::new(SelectAll)),
+        bind("home", Box::new(Home)),
+        bind("end", Box::new(End)),
+        bind("secondary-v", Box::new(Paste)),
+        bind("secondary-x", Box::new(Cut)),
+        bind("secondary-c", Box::new(Copy)),
+        bind("secondary-z", Box::new(Undo)),
         #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("secondary-y", Redo, Some("GpuiDotnetInput")),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("secondary-shift-z", Redo, Some("GpuiDotnetInput")),
-        KeyBinding::new("enter", Submit, Some("GpuiDotnetInput")),
+        bind("secondary-y", Box::new(Redo)),
+        bind("secondary-shift-z", Box::new(Redo)),
+        bind("enter", Box::new(Submit)),
     ]);
 }
 
@@ -1321,14 +1324,6 @@ struct PrepaintState {
     cursor: Option<PaintQuad>,
     selection: Option<PaintQuad>,
     scroll_x: Pixels,
-}
-
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for TextElement {

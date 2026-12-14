@@ -19,6 +19,9 @@ dotnet run --project samples/Gpui.Sample
 ```
 
 The normal managed build invokes the current-platform native build automatically.
+When changing the native host, run the [GPUI Fast tests](UPSTREAM_BASELINE.md#selecting-an-engine)
+as well as the default suite. Run `pwsh -File eng/check-native-baseline.ps1` to verify
+the submodule and both engine graphs.
 
 ## Formatting
 

@@ -144,34 +144,19 @@ public sealed class NativeExtensionTests
     }
 
     [Fact]
-    public void EditorOptionsRejectNegativeLineNumberWidth()
-    {
-        var view = new ExtensionProbeView();
-        Attach(view, 41);
-        try
-        {
-            Assert.Throws<ArgumentOutOfRangeException>(() => RenderNegativeLineNumberWidth(view));
-        }
-        finally
-        {
-            view.Runtime.UnmountRuntime();
-        }
-    }
-
-    [Fact]
     public void EditorConfigurationUsesGeneratedInvariantLayout()
     {
-        Assert.Equal("12\n\n0\n0\n0", EditorElements.Configuration(new EditorOptions(), 0, 0));
+        Assert.Equal("12\n\n0\n0", EditorElements.Configuration(new EditorOptions(), 0, 0));
         Assert.Equal(
-            "12\nrust\n42\n43\n64",
+            "44\nrust\n42\n43",
             EditorElements.Configuration(
-                new EditorOptions { Language = "rust", LineNumberWidth = Px(64) },
+                new EditorOptions { Language = "rust", RightGutter = true },
                 42,
                 43
             )
         );
         Assert.Equal(
-            "31\nrust\n18446744073709551615\n0\n0.5",
+            "31\nrust\n18446744073709551615\n0",
             EditorElements.Configuration(
                 new EditorOptions
                 {
@@ -181,30 +166,25 @@ public sealed class NativeExtensionTests
                     LineNumbers = true,
                     Folding = true,
                     ShowWhitespace = true,
-                    LineNumberWidth = Px(0.5f),
                 },
                 ulong.MaxValue,
                 0
             )
         );
         Assert.Equal(
-            "12\n界\n0\n0\n100.25",
-            EditorElements.Configuration(
-                new EditorOptions { Language = "界", LineNumberWidth = Px(100.25f) },
-                0,
-                0
-            )
+            "12\n界\n0\n0",
+            EditorElements.Configuration(new EditorOptions { Language = "界" }, 0, 0)
         );
     }
 
     [Fact]
     public void EditorConfigurationIsStableAcrossCalls()
     {
-        var options = new EditorOptions { Language = "rust", LineNumberWidth = Px(64) };
+        var options = new EditorOptions { Language = "rust", RightGutter = true };
         _ = EditorElements.Configuration(options, 42, 43);
         var first = EditorElements.Configuration(options, 42, 43);
         var second = EditorElements.Configuration(options, 42, 43);
-        Assert.Equal("12\nrust\n42\n43\n64", first);
+        Assert.Equal("44\nrust\n42\n43", first);
         Assert.Equal(first, second);
     }
 
@@ -220,20 +200,6 @@ public sealed class NativeExtensionTests
         Assert.Throws<ArgumentException>(() =>
             EditorElements.Configuration(new EditorOptions { Language = "a\nb" }, 0, 0)
         );
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            EditorElements.Configuration(
-                new EditorOptions { LineNumberWidth = new Pixels(-1) },
-                0,
-                0
-            )
-        );
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            EditorElements.Configuration(
-                new EditorOptions { LineNumberWidth = new Pixels(float.NaN) },
-                0,
-                0
-            )
-        );
     }
 
     [Fact]
@@ -246,13 +212,13 @@ public sealed class NativeExtensionTests
             using var arena = new RenderArenaOwner();
             var ui = arena.BeginRender(new ExtensionNoopRenderer(), view);
             var expected = EditorElements.Configuration(
-                new EditorOptions { Language = "rust", LineNumberWidth = Px(64) },
+                new EditorOptions { Language = "rust", RightGutter = true },
                 0,
                 0
             );
             var editor = ui.Editor(
                 view.Editor,
-                new EditorOptions { Language = "rust", LineNumberWidth = Px(64) }
+                new EditorOptions { Language = "rust", RightGutter = true }
             );
             arena.Validate(editor);
 
@@ -451,13 +417,6 @@ public sealed class NativeExtensionTests
         using var arena = new RenderArenaOwner();
         var ui = arena.BeginRender();
         ui.NativeExtension(default, "resource", ReadOnlySpan<char>.Empty);
-    }
-
-    private static void RenderNegativeLineNumberWidth(ExtensionProbeView view)
-    {
-        using var arena = new RenderArenaOwner();
-        var ui = arena.BeginRender(new ExtensionNoopRenderer(), view);
-        ui.Editor(view.Editor, new EditorOptions { LineNumberWidth = new Pixels(-1) });
     }
 
     private static void Attach(

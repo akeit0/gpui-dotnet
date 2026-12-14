@@ -85,13 +85,13 @@ events beyond a render-only declaration.
   images spill into a byte-budgeted LRU tier (decoded bytes kept, GPU textures released) so
   back-navigation within budget needs no reload, while long browsing sessions stay bounded.
   See [Image cache](IMAGE_CACHE.md).
-- `Drawing` owns ordered `Path` children and paints them through GPUI's native path tessellator.
+- `Drawing` owns ordered `Path` children and paints them through GPUI's native path renderer.
   `ViewBox` independently maps each coordinate axis into the final layout bounds, making plot
   geometry responsive without a managed paint callback. Stroke widths stay in
   device-independent pixels. `Circle` uses the smaller ViewBox axis scale for both radii so point
   markers remain circular; `Ellipse` scales each radius independently. A `Path` must be attached
   directly to exactly one `Drawing`.
-  Repeated native repaints can reuse tessellated geometry within the decoded snapshot. The first
+  Repeated native repaints can reuse immutable paths within the decoded snapshot. The first
   use of new bounds renders without retaining geometry; the second admits it to a bounded cache.
   Bounds include the origin and padding, so movement and resize rebuild geometry. A new accepted
   snapshot clears the cache, including changes to path commands, view box, colors, fill/stroke, and

@@ -9,6 +9,13 @@ members = ["hosts/default", "extensions/editor-provider", "extensions/components
 default-members = [".", "hosts/default"]
 resolver = "3"
 
+[workspace.dependencies]
+gpui = "=0.3.0"
+gpui-fast = "=0.1.22"
+gpui-base = { path = "../../external/gpui-kit/crates/base", default-features = false }
+gpui-component = { path = "../../external/gpui-kit/crates/component", default-features = false }
+gpui-dotnet = { path = ".", default-features = false }
+
 [workspace.package]
 version = "0.3.0-preview.1"
 # Deny the lint groups that silently change behavior when missed: an unresolved
@@ -27,27 +34,28 @@ workspace = true
 crate-type = ["rlib"]
 
 [features]
+default = ["official"]
+official = ["dep:gpui", "dep:gpui_platform", "gpui-base/gpui-pre"]
+gpui-fast = ["dep:gpui-fast", "dep:gpui-fast-platform", "gpui-base/gpui-fast"]
 # Instrument only the unit-test executable; production libraries keep their allocator unchanged.
 allocation-tracking = []
 
 [dependencies]
 async-channel = "2"
 futures = "0.3"
-# The submodule pins the validated foundation revision. Keep this crate's direct GPUI source
-# identical to gpui-base's workspace dependency so Cargo resolves one GPUI type universe.
-gpui = { package = "gpui-pre", version = "0.3.1" }
-gpui-base = { path = "../../external/gpui-kit/crates/base" }
-gpui_platform = { package = "gpui-pre-platform", version = "0.3.1" }
+# Both packages export gpui and gpui_platform. Select exactly one pair with the
+# matching Kit features so all hosts use the same Rust types.
+gpui = { workspace = true, optional = true }
+gpui-fast = { workspace = true, optional = true }
+gpui-base.workspace = true
+gpui_platform = { version = "=0.3.0", optional = true, default-features = false, features = [
+    "font-kit", "runtime_shaders", "wayland", "x11",
+] }
+gpui-fast-platform = { version = "=0.1.22", optional = true, default-features = false, features = [
+    "font-kit", "runtime_shaders", "wayland", "x11",
+] }
 serde_json = "1"
 unicode-segmentation = "1.13.3"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-# Compile Metal shaders through Apple's Metal runtime on macOS. This keeps native builds
-# working with the Command Line Tools SDK, which ships the macOS headers/frameworks but not
-# Xcode's standalone `metal` compiler executable.
-gpui_platform = { package = "gpui-pre-platform", version = "0.3.1", features = [
-    "runtime_shaders",
-] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle = "0.6"
@@ -62,9 +70,8 @@ windows = { version = "0.61", features = [
 csbindgen = "1.9.8"
 
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "0.3.1", features = [
-    "test-support",
-] }
+# Let the Kit enable test support only for the selected engine.
+gpui-base = { workspace = true, features = ["test-support"] }
 
 # Cargo only honors profiles from the workspace root. gpui-kit carries equivalent
 # settings for its own development workspace, but they do not apply when gpui-base is consumed
@@ -76,12 +83,14 @@ debug = "limited"
 split-debuginfo = "unpacked"
 
 [profile.dev.package]
-gpui-pre = { opt-level = 3 }
+gpui = { opt-level = 3 }
 gpui-base = { opt-level = 3 }
-gpui-pre-platform = { opt-level = 3 }
-gpui-pre-macros = { opt-level = 3 }
+gpui_platform = { opt-level = 3 }
+gpui-macros = { opt-level = 3 }
+gpui-fast = { opt-level = 3 }
+gpui-fast-platform = { opt-level = 3 }
+gpui-fast-macros = { opt-level = 3 }
 resvg = { opt-level = 3 }
-rustybuzz = { opt-level = 3 }
 smol = { opt-level = 3 }
 taffy = { opt-level = 3 }
 ttf-parser = { opt-level = 3 }

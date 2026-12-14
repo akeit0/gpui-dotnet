@@ -2,7 +2,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{Bounds, Path, Pixels};
 
-pub(crate) type PaintedPaths = Vec<(Path<Pixels>, u32)>;
+pub(crate) type PaintedPaths = Vec<(Path, u32)>;
 
 struct Entry {
     bounds: Bounds<Pixels>,
@@ -26,6 +26,7 @@ impl DrawingCache {
         &mut self,
         node: u32,
         bounds: Bounds<Pixels>,
+        operation_count: usize,
         build: impl FnOnce() -> PaintedPaths,
     ) -> Rc<PaintedPaths> {
         let reusable = self
@@ -39,11 +40,10 @@ impl DrawingCache {
             self.retained_bytes -= old.bytes;
         }
         let paths = Rc::new(build());
-        let bytes = paths.capacity() * size_of::<(Path<Pixels>, u32)>()
-            + paths
-                .iter()
-                .map(|(path, _)| path.vertices.capacity() * size_of::<gpui::PathVertex<Pixels>>())
-                .sum::<usize>();
+        // GPUI shares immutable curves and hides their allocation size. Charge
+        // the source operations as a complexity estimate alongside the outer vector.
+        let bytes = (paths.capacity() * size_of::<(Path, u32)>())
+            .saturating_add(operation_count.saturating_mul(size_of::<crate::abi::OpRecord>()));
         if !paths.is_empty() && self.entries.len() < Self::MAX_ENTRIES {
             // A new description/bounds may be used only once (animation, resize, or churn).
             // Retain geometry only after a second use, avoiding a scene clone on cold frames.
@@ -85,33 +85,35 @@ mod tests {
     }
 
     fn paths(color: u32) -> PaintedPaths {
-        let mut path = Path::new(point(px(0.), px(0.)));
+        let mut path = gpui::PathBuilder::fill();
+        path.move_to(point(px(0.), px(0.)));
         path.line_to(point(px(20.), px(0.)));
         path.line_to(point(px(20.), px(20.)));
-        vec![(path, color)]
+        path.close();
+        vec![(path.build().unwrap(), color)]
     }
 
     #[test]
-    fn geometry_reuse_requires_second_use_and_preserves_scene_copy_isolation() {
+    fn geometry_reuse_requires_second_use_and_shares_immutable_paths() {
         let mut cache = DrawingCache::default();
-        let first = cache.prepare(0, bounds(0., 100.), || paths(7));
+        let first = cache.prepare(0, bounds(0., 100.), 3, || paths(7));
         assert_eq!(Rc::strong_count(&first), 1);
         assert_eq!(cache.retained_bytes(), 0);
-        let second = cache.prepare(0, bounds(0., 100.), || paths(7));
-        let hit = cache.prepare(0, bounds(0., 100.), || panic!("cache hit must not build"));
+        let second = cache.prepare(0, bounds(0., 100.), 3, || paths(7));
+        let hit = cache.prepare(0, bounds(0., 100.), 3, || {
+            panic!("cache hit must not build")
+        });
         assert!(Rc::ptr_eq(&second, &hit));
-        let mut scene_copy = hit[0].0.clone();
-        scene_copy.vertices[0].xy_position.x = px(999.);
-        assert_ne!(second[0].0.vertices[0].xy_position.x, px(999.));
+        assert_eq!(hit[0].1, 7);
         let bytes = cache.retained_bytes();
         assert!(bytes > 0);
-        let other = cache.prepare(1, bounds(0., 100.), || paths(8));
+        let other = cache.prepare(1, bounds(0., 100.), 3, || paths(8));
         assert_eq!(other[0].1, 8);
         assert_eq!(cache.retained_bytes(), bytes);
         for next in [bounds(10., 100.), bounds(10., 200.)] {
-            cache.prepare(0, next, || paths(9));
+            cache.prepare(0, next, 3, || paths(9));
             assert_eq!(cache.retained_bytes(), 0);
-            cache.prepare(0, next, || paths(9));
+            cache.prepare(0, next, 3, || paths(9));
             assert_eq!(cache.retained_bytes(), bytes);
         }
     }
@@ -120,10 +122,9 @@ mod tests {
     fn geometry_retention_is_bounded_and_oversized_paths_still_render() {
         let mut cache = DrawingCache::default();
         for _ in 0..2 {
-            let oversized = cache.prepare(0, bounds(0., 100.), || {
-                let mut result = Vec::with_capacity(
-                    DrawingCache::MAX_BYTES / size_of::<(Path<Pixels>, u32)>() + 1,
-                );
+            let oversized = cache.prepare(0, bounds(0., 100.), 3, || {
+                let mut result =
+                    Vec::with_capacity(DrawingCache::MAX_BYTES / size_of::<(Path, u32)>() + 1);
                 result.extend(paths(10));
                 result
             });
@@ -132,12 +133,12 @@ mod tests {
             assert_eq!(cache.retained_bytes(), 0);
         }
         for node in 0..DrawingCache::MAX_ENTRIES as u32 {
-            cache.prepare(node, bounds(0., 100.), || paths(node));
-            cache.prepare(node, bounds(0., 100.), || paths(node));
+            cache.prepare(node, bounds(0., 100.), 3, || paths(node));
+            cache.prepare(node, bounds(0., 100.), 3, || paths(node));
         }
         assert_eq!(cache.entries.len(), DrawingCache::MAX_ENTRIES);
         let bytes = cache.retained_bytes();
-        let fallback = cache.prepare(999, bounds(0., 100.), || paths(999));
+        let fallback = cache.prepare(999, bounds(0., 100.), 3, || paths(999));
         assert_eq!(fallback[0].1, 999);
         assert_eq!(Rc::strong_count(&fallback), 1);
         assert_eq!(cache.retained_bytes(), bytes);
@@ -147,23 +148,17 @@ mod tests {
     #[test]
     fn geometry_byte_budget_is_shared_across_drawings_and_reclaimed_on_bounds_change() {
         let mut cache = DrawingCache::default();
-        let large = || {
-            let mut result = Vec::with_capacity(
-                DrawingCache::MAX_BYTES / 2 / size_of::<(Path<Pixels>, u32)>() + 1,
-            );
-            result.extend(paths(1));
-            result
-        };
+        let operations = DrawingCache::MAX_BYTES / 2 / size_of::<crate::abi::OpRecord>() + 1;
         for node in 0..2 {
-            cache.prepare(node, bounds(0., 100.), large);
-            cache.prepare(node, bounds(0., 100.), large);
+            cache.prepare(node, bounds(0., 100.), operations, || paths(node));
+            cache.prepare(node, bounds(0., 100.), operations, || paths(node));
         }
         assert!(cache.cached_paths(0).is_some());
         assert!(cache.cached_paths(1).is_none());
         assert!(cache.retained_bytes() <= DrawingCache::MAX_BYTES);
-        cache.prepare(0, bounds(1., 100.), || paths(1));
+        cache.prepare(0, bounds(1., 100.), 3, || paths(1));
         assert_eq!(cache.retained_bytes(), 0);
-        cache.prepare(1, bounds(0., 100.), large);
+        cache.prepare(1, bounds(0., 100.), operations, || paths(1));
         assert!(cache.cached_paths(1).is_some());
     }
 }

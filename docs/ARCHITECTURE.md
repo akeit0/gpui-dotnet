@@ -75,7 +75,7 @@ Child fragment boundaries check arena identity, generation, and root index befor
 managed semantic validation runs once on the assembled root or item batch before publication;
 native decoding independently validates the complete snapshot before acceptance.
 Decoded snapshots lazily own a drawing geometry cache. Each Drawing retains at most one bounds
-variant after repeated use, with a shared limit of 256 entries and 16 MiB of path/vector capacity
+variant after repeated use, with a shared limit of 256 entries and a 16 MiB estimated geometry budget
 per snapshot. New descriptions detach the old cache after validation; frame-owned handles may keep
 it alive until the old frame is released. Cache entries hold geometry and resolved colors only, with
 no View callbacks or borrowed arena memory. Snapshots without materialized Drawings allocate no
@@ -336,9 +336,8 @@ than in the renderer.
 ## Dependency policy
 
 The `external/gpui-kit` submodule pins `gpui-base` and `gpui-component` to an exact revision
-of the `akeit0/gpui-kit` integration fork. Its gitlink and resolved GPUI (`gpui-pre`)
-revision form one validated compatibility tuple recorded in `crates/native-baseline.toml`, with fork policy and
-patch status in [UPSTREAM_BASELINE.md](UPSTREAM_BASELINE.md).
+of upstream GPUI Kit. The kit revision and crates.io GPUI version are recorded in
+`crates/native-baseline.toml`. See the update procedure in [UPSTREAM_BASELINE.md](UPSTREAM_BASELINE.md).
 The default native host links `gpui-base` only; the full `gpui-component` facade is reserved for
 custom hosts that select it.
 The foundation crates own reusable native behavior and component skins as components migrate;

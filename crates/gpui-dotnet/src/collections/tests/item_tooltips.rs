@@ -259,7 +259,7 @@ fn item_tooltip_expires_on_scroll_press_replacement_and_removal(cx: &mut gpui::T
         let before = requests();
         match change {
             0 => {
-                cx.simulate_event(gpui::ScrollWheelEvent {
+                cx.simulate_event(gpui::ScrollEvent {
                     position: point(px(250.), px(60.)),
                     delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-40.))),
                     ..Default::default()

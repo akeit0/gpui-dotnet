@@ -7,8 +7,8 @@ use std::{
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, Hitbox, InteractiveElement, IntoElement,
-    MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, ScrollWheelEvent,
-    StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, px,
+    MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, ScrollEvent, StatefulInteractiveElement,
+    Styled, Window, anchored, canvas, deferred, div, point, px,
 };
 use gpui_base::Positioner;
 
@@ -326,7 +326,7 @@ pub(crate) fn frame_end(tooltips: Rc<ItemTooltips>) -> AnyElement {
                 }
             });
             let wheel = paint_tooltips.clone();
-            window.on_mouse_event(move |_: &ScrollWheelEvent, phase, window, _| {
+            window.on_mouse_event(move |_: &ScrollEvent, phase, window, _| {
                 if phase.capture() {
                     wheel.dismiss(window);
                 }
@@ -342,13 +342,6 @@ pub(crate) struct Target {
     pub(crate) index: usize,
     pub(crate) target: u32,
     pub(crate) tooltips: Rc<ItemTooltips>,
-}
-
-impl IntoElement for Target {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Target {
@@ -464,12 +457,6 @@ struct Layer {
     child: AnyElement,
     tooltips: Rc<ItemTooltips>,
     id: u64,
-}
-impl IntoElement for Layer {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 impl Element for Layer {
     type RequestLayoutState = ();

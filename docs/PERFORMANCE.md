@@ -757,8 +757,11 @@ replacement snapshot detaches the entire old cache, covering commands, fill rule
 stroke width, color, view box, and theme-resolved descriptions. Existing frame handles may retain
 old geometry until frame release; they cannot populate the new snapshot's cache.
 
-The cache retains one bounds variant per Drawing, at most 256 entries and 16 MiB of path/vector
-capacity per decoded snapshot. Empty and oversized outputs still render without geometry retention.
+The cache retains one bounds variant per Drawing and at most 256 entries per decoded snapshot.
+The 16 MiB admission budget counts path vector capacity and the byte size of the source operations.
+GPUI shares immutable curve storage and does not expose its size. Actual heap use can exceed this
+estimate, particularly for dashed strokes. The measurements below used the previous vertex-based
+renderer. Empty and oversized outputs still render without geometry retention.
 When the shared byte budget is full, additional geometry renders uncached; it does not evict other
 drawings on each frame. Removing an old bounds variant reclaims its cache budget. These limits
 exclude the small map/Rc headers, frame-owned copies, allocator overhead, and GPU memory, so they

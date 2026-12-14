@@ -40,7 +40,7 @@ Status values are `Complete`, `In progress`, `Planned`, and `Decision pending`.
 
 | Phase | Status | Current state | Exit condition |
 |---|---|---|---|
-| 0. Forked native baseline | Complete | The fork is pinned to an exact SHA, the compatible GPUI revision is locked, CI/builds use `--locked`, and the graph guard resolves one GPUI package. | The dependency tuple is deterministic and documented. |
+| 0. Native baseline | Complete | Upstream GPUI Kit is pinned to an exact SHA, the compatible GPUI revision is locked, CI/builds use `--locked`, and the graph guard resolves one GPUI package. | The dependency tuple is deterministic and documented. |
 | 1. Initialization and theme bridge | Complete | `gpui-base` initialization runs before queued window creation. The version 2 native theme payload carries explicit appearance, and startup plus every theme update project managed semantic roles into the foundation theme. | Existing and foundation-backed controls use the same managed-authoritative theme source. |
 | 2. Button, Checkbox, and Radio probe | Complete | Root and virtual-item adapters use foundation primitives with stable identity, derived accessible names, controlled checked state, disabled behavior, native focus traversal, and existing click dispatch. | The family is foundation-backed with pointer, keyboard, focus, accessibility, disabled, and controlled-state parity. |
 | 3. Protocol checkpoint | Complete | The snapshot and click protocols remain; the schema adds a narrow `disableable` capability and Boolean `Disabled` operation. | Findings from the first control family produce an explicit keep/change decision with tests and updated ABI documentation. |
@@ -321,16 +321,7 @@ Preserve these invariants through any redesign:
 
 ## Fork and upstream workflow
 
-The `external/gpui-kit` submodule uses:
-
-- `origin`: `akeit0/gpui-kit`, the GPUI.NET integration fork;
-- `upstream`: `longbridge/gpui-kit`, the authoritative upstream.
-
-Keep fork `main` synchronized with upstream while the downstream delta is zero. Create an
-integration branch when the first fork-only patch is required. GPUI.NET pins the exact submodule
-commit, never a branch.
-
-Classify every discovered change before editing the fork:
+The `external/gpui-kit` submodule pins an exact Longbridge commit. Classify changes before introducing a fork.
 
 | Change | Owner |
 |---|---|
@@ -387,7 +378,7 @@ affected decisions. The agenda, in order:
    | List and Table | Holds | Twenty-four native tests across measurements, splices, refreshes, and telemetry plus managed validation/dispatch tests; `VirtualList` rejection rationale documented. |
    | Dock | Holds | Fourteen native tests including the vertical command/event/persistence integration test plus managed binding/dispatch tests; dependency boundary measured and tree-guarded; keyboard/a11y notes as above. |
    | Editor component | Holds at probe scope | Native and managed tests cover bootstrap, revisioned deltas, commands, and rejections; component-host isolation retains provider-owned init/theme. |
-   | Cross-cutting (criteria 7-8) | Holds | No new fork patches from this work (delta remains the three recorded commits); coarse-batch protocol with trace stages and list telemetry, no per-frame managed crossings. |
+   | Cross-cutting (criteria 7-8) | Holds | Unmodified upstream; coarse-batch protocol with trace stages and list telemetry, no per-frame managed crossings. |
 2. **Protocol-question decisions.** Resolve each row of [the remaining protocol
    questions](#remaining-protocol-questions) into a keep/change
    decision with the same evidence bar as the phase 3 checkpoint (tests plus updated ABI
@@ -426,7 +417,7 @@ Run targeted tests while iterating. Before completing a normal migration slice, 
 ```sh
 dotnet run --project tools/Gpui.Bindings.Generator -- verify
 cargo fmt --manifest-path crates/gpui-dotnet/Cargo.toml -- --check
-cargo tree --locked --manifest-path crates/gpui-dotnet/Cargo.toml --invert gpui-pre
+cargo tree --locked --manifest-path crates/gpui-dotnet/Cargo.toml --invert gpui
 cargo test --locked --manifest-path crates/gpui-dotnet/Cargo.toml
 dotnet test Gpui.slnx --no-restore
 dotnet build samples/Gpui.Sample/Gpui.Sample.csproj --no-restore

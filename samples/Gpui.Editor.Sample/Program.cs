@@ -32,7 +32,7 @@ internal sealed partial class EditorSampleView : View
     private EditorController _editor;
     private bool _observeChanges = true;
     private bool _lineNumbers = true;
-    private bool _fixedLineNumberWidth = true;
+    private bool _rightGutter;
     private bool _folding = true;
     private bool _showWhitespace;
     private bool _readOnly;
@@ -75,7 +75,7 @@ internal sealed partial class EditorSampleView : View
             Disabled = _disabled,
             ReadOnly = _readOnly,
             LineNumbers = _lineNumbers,
-            LineNumberWidth = _fixedLineNumberWidth ? Px(56) : null,
+            RightGutter = _rightGutter,
             Folding = _folding,
             ShowWhitespace = _showWhitespace,
         };
@@ -181,10 +181,10 @@ internal sealed partial class EditorSampleView : View
                 ),
                 Option(
                     ref ui,
-                    "fixed-line-number-width",
-                    "Fixed 56 px number column",
-                    _fixedLineNumberWidth,
-                    EditorOption.FixedLineNumberWidth
+                    "right-gutter",
+                    "Gutter on right",
+                    _rightGutter,
+                    EditorOption.RightGutter
                 ),
                 Option(ref ui, "folding", "Code folding", _folding, EditorOption.Folding),
                 Option(
@@ -403,8 +403,8 @@ internal sealed partial class EditorSampleView : View
             case EditorOption.LineNumbers:
                 _lineNumbers = !_lineNumbers;
                 break;
-            case EditorOption.FixedLineNumberWidth:
-                _fixedLineNumberWidth = !_fixedLineNumberWidth;
+            case EditorOption.RightGutter:
+                _rightGutter = !_rightGutter;
                 break;
             case EditorOption.Folding:
                 _folding = !_folding;
@@ -428,7 +428,7 @@ internal sealed partial class EditorSampleView : View
     {
         ObserveChanges = 1,
         LineNumbers,
-        FixedLineNumberWidth,
+        RightGutter,
         Folding,
         ShowWhitespace,
         ReadOnly,

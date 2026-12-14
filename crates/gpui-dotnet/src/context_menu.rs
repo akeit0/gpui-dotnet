@@ -100,7 +100,7 @@ pub(crate) fn context_menu(
         let state = state.clone();
         let stack = overlay_stack.clone();
         let token = overlay_token.clone();
-        move |_: &gpui::ScrollWheelEvent, window: &mut Window, cx: &mut App| {
+        move |_: &gpui::ScrollEvent, window: &mut Window, cx: &mut App| {
             if stack.is_topmost(&token) {
                 cx.stop_propagation();
                 close_context_menu(&state, window, cx);
@@ -126,7 +126,7 @@ pub(crate) fn context_menu(
         })
         .child(content);
     let content = if item_anchor.is_some() {
-        content.on_scroll_wheel(scroll_dismiss.clone())
+        content.on_scroll(scroll_dismiss.clone())
     } else {
         content
     };
@@ -164,7 +164,7 @@ pub(crate) fn context_menu(
         });
 
     let backdrop = if item_anchor.is_some() {
-        backdrop.on_scroll_wheel(scroll_dismiss)
+        backdrop.on_scroll(scroll_dismiss)
     } else {
         backdrop
     };

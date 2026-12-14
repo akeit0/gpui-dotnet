@@ -8,18 +8,24 @@ publish = false
 name = "gpui_dotnet_components"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["official"]
+official = ["dep:gpui", "gpui-dotnet/official", "gpui-component/gpui-pre", "gpui-kit-assets/gpui-pre", "gpui-dotnet-editor-provider/official"]
+gpui-fast = ["dep:gpui-fast", "gpui-dotnet/gpui-fast", "gpui-component/gpui-fast", "gpui-kit-assets/gpui-fast", "gpui-dotnet-editor-provider/gpui-fast"]
+
 [dependencies]
-gpui = { package = "gpui-pre", version = "0.3.1" }
-gpui-component = { path = "../../../../external/gpui-kit/crates/component" }
-gpui-base = { path = "../../../../external/gpui-kit/crates/base" }
-chrono = "0.4"
-gpui-kit-assets = { path = "../../../../external/gpui-kit/crates/assets" }
-gpui-dotnet = { path = "../.." }
-gpui-dotnet-editor-provider = { path = "../editor-provider" }
+gpui = { workspace = true, optional = true }
+gpui-fast = { workspace = true, optional = true }
+gpui-component.workspace = true
+gpui-base.workspace = true
+jiff = "1"
+gpui-kit-assets = { path = "../../../../external/gpui-kit/crates/assets", default-features = false, features = ["bundled"] }
+gpui-dotnet.workspace = true
+gpui-dotnet-editor-provider = { path = "../editor-provider", default-features = false }
 serde_json = "1"
 
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "0.3.1", features = ["test-support"] }
+gpui-component = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

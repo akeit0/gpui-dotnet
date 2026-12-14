@@ -1,3 +1,8 @@
+#[cfg(all(feature = "official", feature = "gpui-fast"))]
+compile_error!("Select one engine. Use --no-default-features --features gpui-fast for GPUI Fast.");
+#[cfg(not(any(feature = "official", feature = "gpui-fast")))]
+compile_error!("Enable either official or gpui-fast.");
+
 pub mod abi;
 mod accessibility;
 #[cfg(all(test, feature = "allocation-tracking"))]

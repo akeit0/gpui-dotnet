@@ -74,7 +74,7 @@ pub(crate) fn icon(kind: DockIcon, color: Hsla, size: Pixels) -> AnyElement {
     .into_any_element()
 }
 
-fn stroke_path(polyline: &[(f32, f32)], origin: Point<Pixels>, scale: f32) -> Option<Path<Pixels>> {
+fn stroke_path(polyline: &[(f32, f32)], origin: Point<Pixels>, scale: f32) -> Option<Path> {
     let mut points = polyline
         .iter()
         .map(|(x, y)| point(origin.x + px(x * scale), origin.y + px(y * scale)));

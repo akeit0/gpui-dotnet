@@ -49,7 +49,7 @@ require a rebuild or restart.
 ## Requirements
 
 - .NET SDK/runtime 10
-- the stable Rust toolchain and Cargo
+- Rust and Cargo (CI uses Rust 1.100.1)
 - the platform prerequisites required by GPUI
 
 The repository contains native package targets for `win-x64`, `osx-x64`, `osx-arm64`, and
@@ -92,6 +92,24 @@ dotnet run --project samples/Gpui.Sample
 
 The managed build compiles the native host for the current machine and copies it beside the
 managed output.
+
+### Optional GPUI Fast engine
+
+We recommend [GPUI Fast](https://github.com/longbridge/gpui-fast) for drawing-heavy apps,
+especially those that repaint complex vector paths. Official GPUI remains the default for
+source builds and the published NuGet packages.
+
+To try Fast from this checkout, pass the MSBuild property on the command line.
+
+```sh
+dotnet run --project samples/Gpui.Sample -p:GpuiFast=true
+dotnet run --project samples/Gpui.Components.Sample -p:GpuiFast=true
+dotnet run --project samples/Gpui.Editor.Sample -p:GpuiFast=true
+```
+
+Omit the property and rebuild to return to official GPUI. Both engines use the same C# API.
+The setting selects the native host at build time. It cannot change a prebuilt NuGet binary.
+For Cargo commands and verification, see [Native upstream baseline](docs/UPSTREAM_BASELINE.md).
 
 ## Install from NuGet
 

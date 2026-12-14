@@ -4,8 +4,7 @@ use gpui::{
     AbsoluteLength, AnyElement, App, AvailableSpace, Bounds, ContentMask, DefiniteLength,
     DispatchPhase, Element, ElementId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior,
     InspectorElementId, InteractiveElement, IntoElement, LayoutId, Length, ParentElement, Pixels,
-    Point, ScrollDelta, ScrollWheelEvent, Size, Style, Styled, Window, canvas, div, point, px,
-    size,
+    Point, ScrollDelta, ScrollEvent, Size, Style, Styled, Window, canvas, div, point, px, size,
 };
 
 use super::{cursor::CollectionCursor, engine::CollectionEngine};
@@ -391,7 +390,7 @@ impl Element for HorizontalList {
         let mut accumulated = ScrollDelta::default();
         // Precise trackpad deltas apply directly here. Discrete wheel deltas are smoothed by
         // the sibling overlay, which stops propagation; this handler only sees what it leaves.
-        window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, _cx| {
+        window.on_mouse_event(move |event: &ScrollEvent, phase, window, _cx| {
             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
                 accumulated = accumulated.coalesce(event.delta);
                 if event.delta.precise() {
@@ -407,14 +406,6 @@ impl Element for HorizontalList {
                 item.paint(window, cx);
             }
         });
-    }
-}
-
-impl IntoElement for HorizontalList {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 
@@ -441,7 +432,7 @@ pub(crate) fn horizontal_list_overlay(
 
     if smooth {
         let resource = resource.clone();
-        overlay = overlay.on_scroll_wheel(move |event, window, cx| {
+        overlay = overlay.on_scroll(move |event, window, cx| {
             if event.delta.precise() {
                 return;
             }
