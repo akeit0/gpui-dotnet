@@ -343,7 +343,9 @@ Current commands are:
 | Open | UTF-8 title, positive restore size, optional position/activation, title-bar style, initial state |
 | OpenWithMinimumSize | versioned UTF-8 title and positive minimum size, plus the Open geometry and flags |
 | Close | existing window ID |
-| Activate | existing window ID |
+| Activate | existing window ID, restoring a tray-hidden window first |
+| SetTray (20) | Windows only, window ID zero, versioned tray payload |
+| RemoveTray (21) | Windows only, window ID zero, no payload, restore tray-hidden windows |
 | Minimize | existing window ID |
 | ToggleMaximize | existing window ID |
 | ToggleFullscreen | existing window ID |
@@ -359,7 +361,10 @@ Current commands are:
 
 Open flags use bit 0 for optional position, bit 1 for activation, bits 2–3 for `System`, `Custom`,
 or `Hidden` title-bar style, and bits 4–5 for initial state (`Normal`, `Maximized`, or `Fullscreen`).
-Bits 6–15 and the fourth value of either two-bit field are rejected. Width, height, and optional
+ABI 12 adds Windows-only bits 6 (start hidden) and 7 (hide on user close), plus bit 8
+(disable interactive resizing). Both tray options require a live icon to hide a window.
+Explicit Close bypasses the hide policy. Bit 8 is invalid with OpenWithMinimumSize.
+Bits 9–15 and the fourth value of either two-bit field are rejected. Width, height, and optional
 position are restore bounds when the window opens maximized or fullscreen. Runtime reposition is
 not exposed because the pinned GPUI revision has no durable cross-platform operation for it.
 
@@ -369,7 +374,16 @@ title byte length (`u32`), and reserved zero (`u32`), all little-endian. The non
 follows the header and is limited to 4096 bytes. Both minimum dimensions must be finite, positive,
 and no greater than the restore dimensions. The native entry point validates and copies the entire
 payload before enqueueing a window-open command. Plain Open remains valid for windows with no
-minimum size; no C struct or entry point changes.
+minimum size. The callback table and window-open payload layout are unchanged.
+
+SetTray borrows at most 1 MiB through the title buffer. Six little-endian u32 fields encode
+version 1, item count (1–64), tooltip and icon path byte lengths, and two reserved zeros.
+The tooltip (1–127 UTF-16 code units) and optional icon path precede the items. Each item
+contains a unique nonzero little-endian u64 action ID, a little-endian u32 label byte count
+and a nonempty label. All strings use UTF-8 without NUL. Both tray commands require zero
+flags and geometry. Tray actions use `menu_action` with IDs allocated alongside menu IDs.
+Replacing or removing the icon releases its callbacks independently of `menu_applied`.
+The application installs the pending icon before opening its initial windows.
 
 `ShowToast` (command 13) uses the borrowed byte range as a version 1 payload. Its 24-byte header
 contains six little-endian `u32` fields: version, timeout in milliseconds, ID byte length, title

@@ -53,10 +53,27 @@ public sealed class GpuiWindowOptions
     public float? MinimumWidth { get; init; }
     public float? MinimumHeight { get; init; }
 
+    /// <summary>Disable interactive resizing. Incompatible with a minimum size.</summary>
+    public bool FixedSize { get; init; }
+
+    /// <summary>Open hidden on Windows only if an application tray icon is installed.</summary>
+    public bool StartHidden { get; init; }
+
+    /// <summary>Hide on user close while the Windows tray is installed. Explicit Close still closes.</summary>
+    public bool CloseToTray { get; init; }
+
     internal GpuiWindowSnapshot ValidateAndSnapshot()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Title);
         ValidateSize(Width, Height);
+        if ((StartHidden || CloseToTray) && !OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Tray window options require Windows.");
+        if (FixedSize && MinimumWidth.HasValue)
+        {
+            throw new ArgumentException(
+                "FixedSize and MinimumWidth/MinimumHeight are mutually exclusive."
+            );
+        }
         if (!Enum.IsDefined(TitleBarStyle))
         {
             throw new ArgumentOutOfRangeException(nameof(TitleBarStyle));
@@ -112,7 +129,10 @@ public sealed class GpuiWindowOptions
             TitleBarStyle,
             InitialState,
             MinimumWidth,
-            MinimumHeight
+            MinimumHeight,
+            FixedSize,
+            StartHidden,
+            CloseToTray
         );
     }
 
@@ -196,6 +216,9 @@ public sealed class GpuiWindow
 
     public void Close() => _application.CloseWindow(this);
 
+    /// <summary>Restore a window hidden in the tray and activate it.</summary>
+    public void Show() => Activate();
+
     public void Activate() => _application.ActivateWindow(this);
 
     /// <summary>Minimizes an already-open native window.</summary>
@@ -276,6 +299,7 @@ public sealed class GpuiApplication
     private readonly Dictionary<ulong, GpuiWindow> _windows = [];
     private readonly NativeRuntimeOptions? _runtimeOptions;
     private GpuiMenu[]? _menuBar;
+    private GpuiTray? _pendingTray;
     private GpuiTheme _theme = GpuiTheme.Default;
     private (ulong MaxBytes, ulong MaxEntries)? _imageCacheBudget;
     private IGpuiApplicationHost? _host;
@@ -354,6 +378,41 @@ public sealed class GpuiApplication
             }
 
             host?.SetTheme(theme);
+        }
+    }
+
+    /// <summary>Install or replace the Windows notification icon, including before Run.</summary>
+    public void SetTray(GpuiTray tray)
+    {
+        ArgumentNullException.ThrowIfNull(tray);
+        UpdateTray(tray.Snapshot());
+    }
+
+    /// <summary>Remove the Windows notification icon and restore any windows hidden there.</summary>
+    public void RemoveTray() => UpdateTray(null);
+
+    private void UpdateTray(GpuiTray? tray)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("System tray support requires Windows.");
+        lock (_ingressGate)
+        {
+            Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
+            IGpuiApplicationHost? host;
+            lock (_gate)
+            {
+                if (_state == ApplicationState.Stopped)
+                    throw new InvalidOperationException(
+                        "The GPUI application has already stopped."
+                    );
+                host = _host;
+                if (host is null)
+                {
+                    _pendingTray = tray;
+                    return;
+                }
+            }
+            host.SetTray(tray);
         }
     }
 
@@ -606,6 +665,7 @@ public sealed class GpuiApplication
                 _state = ApplicationState.Stopped;
                 _ready = false;
                 _host = null;
+                _pendingTray = null;
                 foreach (var window in _windows.Values)
                     window.MarkClosed();
                 _windows.Clear();
@@ -676,6 +736,11 @@ public sealed class GpuiApplication
                 host.SetImageCacheBudget(budget.MaxBytes, budget.MaxEntries);
             if (MenuBarSnapshot() is { } menus)
                 host.SetMenuBar(menus);
+            if (_pendingTray is { } tray)
+            {
+                host.SetTray(tray);
+                _pendingTray = null;
+            }
             foreach (var request in requests)
                 host.OpenWindow(request.Window, request.Snapshot);
             lock (_gate)
@@ -795,7 +860,7 @@ public sealed class GpuiApplication
                 if (host is null)
                 {
                     ClearPendingActivation();
-                    window.Snapshot = window.Snapshot with { Activate = true };
+                    window.Snapshot = window.Snapshot with { Activate = true, StartHidden = false };
                     return;
                 }
             }
@@ -1024,7 +1089,10 @@ internal readonly record struct GpuiWindowSnapshot(
     WindowTitleBarStyle TitleBarStyle,
     WindowInitialState InitialState,
     float? MinimumWidth,
-    float? MinimumHeight
+    float? MinimumHeight,
+    bool FixedSize = false,
+    bool StartHidden = false,
+    bool CloseToTray = false
 );
 
 internal readonly record struct GpuiWindowOpenRequest(
@@ -1038,6 +1106,7 @@ internal interface IGpuiApplicationHost
     void SetTheme(GpuiTheme theme);
     void SetImageCacheBudget(ulong maxBytes, ulong maxEntries);
     void EvictImage(string path);
+    void SetTray(GpuiTray? tray);
     void OpenWindow(GpuiWindow window, GpuiWindowSnapshot snapshot);
     void CloseWindow(ulong windowId);
     void ActivateWindow(ulong windowId);

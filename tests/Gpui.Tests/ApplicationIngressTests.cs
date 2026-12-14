@@ -7,6 +7,63 @@ namespace Gpui.Tests;
 public sealed class ApplicationIngressTests
 {
     [Fact]
+    public void TrayAndWindowOptionsRejectInvalidConfigurations()
+    {
+        var tray = new GpuiTray { Tooltip = new string('x', 128), Items = [("Show", () => { })] };
+        Assert.Throws<ArgumentException>(() => tray.Snapshot());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new GpuiTray { Tooltip = "App", Items = [] }.Snapshot()
+        );
+        Assert.Throws<ArgumentException>(() =>
+            new GpuiTray { Tooltip = "App", Items = [("bad\0label", () => { })] }.Snapshot()
+        );
+        var fixedWindow = new GpuiWindowOptions { FixedSize = true };
+        Assert.True(fixedWindow.ValidateAndSnapshot().FixedSize);
+        Assert.Throws<ArgumentException>(() =>
+            new GpuiWindowOptions
+            {
+                FixedSize = true,
+                MinimumWidth = 10,
+                MinimumHeight = 10,
+            }.ValidateAndSnapshot()
+        );
+    }
+
+    [Fact]
+    public void TraySnapshotPrecedesInitialWindowsAndShowActivates()
+    {
+        var app = new GpuiApplication();
+        var items = new (string Label, Action Callback)[] { ("Show", () => { }) };
+        var tray = new GpuiTray { Tooltip = "App", Items = items };
+        var options = new GpuiWindowOptions { StartHidden = true, CloseToTray = true };
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Throws<PlatformNotSupportedException>(() => app.SetTray(tray));
+            Assert.Throws<PlatformNotSupportedException>(() => options.ValidateAndSnapshot());
+            return;
+        }
+        var window = app.OpenWindow(Probe.Spec(), options);
+        app.SetTray(tray);
+        items[0] = ("Changed", () => { });
+        var host = new Host();
+        MarkRunning(app);
+        app.AttachHost(host);
+        window.Show();
+        app.RemoveTray();
+        Assert.Equal(
+            new[]
+            {
+                "theme",
+                "tray:App:Show",
+                $"open:{window.Id}",
+                $"activate:{window.Id}",
+                "tray:remove",
+            },
+            host.Commands
+        );
+    }
+
+    [Fact]
     public async Task StartupOrdersAllInitialWindowsBeforeConcurrentCommands()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -200,6 +257,11 @@ public sealed class ApplicationIngressTests
             Commands.Enqueue($"dismiss-toast:{id}:{toastId}");
 
         public void ClearWindowToasts(ulong id) => Commands.Enqueue($"clear-toasts:{id}");
+
+        public void SetTray(GpuiTray? tray) =>
+            Commands.Enqueue(
+                tray is null ? "tray:remove" : $"tray:{tray.Tooltip}:{tray.Items[0].Label}"
+            );
     }
 
     private sealed class Probe(ViewConstruction construction)

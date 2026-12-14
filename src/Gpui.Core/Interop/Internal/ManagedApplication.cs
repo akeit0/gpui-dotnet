@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO;
 using System.Text;
 using Gpui;
 using Gpui.Interop.Internal.Session;
@@ -132,6 +133,46 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
 
     internal void MenuApplied(ulong generation) => _menuActions.Applied(generation);
 
+    // Dispatch only queues a command. Protect publication against an immediate native click.
+    private readonly object _trayGate = new();
+    private Dictionary<ulong, Action> _trayActions = [];
+
+    public void SetTray(GpuiTray? tray)
+    {
+        var actions = new Dictionary<ulong, Action>();
+        var payload = tray is null ? [] : EncodeTray(tray, actions);
+        lock (_trayGate)
+        {
+            DispatchBytes(tray is null ? (ushort)21 : (ushort)20, 0, payload);
+            _trayActions = actions;
+        }
+    }
+
+    private byte[] EncodeTray(GpuiTray tray, Dictionary<ulong, Action> actions)
+    {
+        using var payload = new MemoryStream();
+        using var writer = new BinaryWriter(payload);
+        var tooltip = Encoding.UTF8.GetBytes(tray.Tooltip);
+        var icon = Encoding.UTF8.GetBytes(tray.IconPath ?? "");
+        writer.Write(1u);
+        writer.Write(tray.Items.Count);
+        writer.Write(tooltip.Length);
+        writer.Write(icon.Length);
+        writer.Write(0UL);
+        writer.Write(tooltip);
+        writer.Write(icon);
+        foreach (var (label, callback) in tray.Items)
+        {
+            var id = checked((ulong)Interlocked.Increment(ref _nextMenuActionId));
+            actions.Add(id, callback);
+            var bytes = Encoding.UTF8.GetBytes(label);
+            writer.Write(id);
+            writer.Write(bytes.Length);
+            writer.Write(bytes);
+        }
+        return payload.ToArray();
+    }
+
     public void SetTheme(GpuiTheme theme)
     {
         ApplicationExecution.AssertEffectsAllowed();
@@ -214,9 +255,12 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         {
             return -65;
         }
-        if (_menuActions.Find(actionId) is not { } callback)
+        var callback = _menuActions.Find(actionId);
+        if (callback is null)
         {
-            return -64;
+            lock (_trayGate)
+                if (!_trayActions.TryGetValue(actionId, out callback))
+                    return -64;
         }
 
         try
@@ -321,6 +365,9 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
                 | (snapshot.Activate ? 2 : 0)
                 | ((ushort)snapshot.TitleBarStyle << 2)
                 | ((ushort)snapshot.InitialState << 4)
+                | (snapshot.StartHidden ? 64 : 0)
+                | (snapshot.CloseToTray ? 128 : 0)
+                | (snapshot.FixedSize ? 256 : 0)
             );
             if (snapshot.MinimumWidth is { } minimumWidth)
             {
@@ -463,6 +510,8 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         }
 
         _menuActions.Clear();
+        lock (_trayGate)
+            _trayActions.Clear();
 
         foreach (var (windowId, session) in _sessions.ToArray())
         {

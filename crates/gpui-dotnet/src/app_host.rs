@@ -119,9 +119,12 @@ pub(crate) enum ApplicationCommand {
         width: f32,
         height: f32,
         activate: bool,
+        start_hidden: bool,
+        close_to_tray: bool,
         title_bar_style: WindowTitleBarStyle,
         initial_state: WindowInitialState,
         minimum_size: Option<(f32, f32)>,
+        fixed_size: bool,
     },
     Close(u64),
     Activate(u64),
@@ -146,6 +149,9 @@ pub(crate) enum ApplicationCommand {
         width: f32,
         height: f32,
     },
+
+    InstallTray(crate::tray::TrayDescriptor),
+    RemoveTray,
 }
 
 #[derive(Debug)]
@@ -831,6 +837,7 @@ pub fn run(application_id: u64, callbacks: ManagedCallbacks) -> i32 {
     let application_status = Arc::new(AtomicI32::new(0));
     let application_status_in_app = Arc::clone(&application_status);
 
+    let _tray_guard = crate::tray::Session;
     gpui_platform::application()
         .with_assets(crate::extension::NativeExtensionAssets)
         .run(move |cx: &mut App| {
@@ -948,6 +955,9 @@ async fn dispatch_command_on_ui(
         width,
         height,
         activate,
+        fixed_size,
+        start_hidden,
+        close_to_tray,
         title_bar_style,
         initial_state,
         minimum_size,
@@ -967,6 +977,9 @@ async fn dispatch_command_on_ui(
             initial_state,
             minimum_size,
             theme.clone(),
+            fixed_size,
+            start_hidden,
+            close_to_tray,
         )
         .await;
         match result {
@@ -1056,6 +1069,13 @@ fn apply_application_command(
                 });
             }
         }
+        ApplicationCommand::InstallTray(descriptor) => {
+            let status = crate::tray::install(application_id, descriptor, callbacks);
+            record_status(application_status, status);
+        }
+        ApplicationCommand::RemoveTray => {
+            crate::tray::remove();
+        }
         ApplicationCommand::EvictImage { path } => {
             // Unknown paths are a silent no-op: eviction is idempotent by design.
             for entry in windows.borrow().values() {
@@ -1095,6 +1115,7 @@ fn apply_application_command(
         }
         ApplicationCommand::Activate(window_id) => {
             if let Some(handle) = managed_window_handle(windows, window_id) {
+                crate::tray::restore(window_id);
                 let _ = handle.update(cx, |_, window, _| window.activate_window());
             }
         }
@@ -1217,7 +1238,12 @@ async fn open_managed_window(
     initial_state: WindowInitialState,
     minimum_size: Option<(f32, f32)>,
     theme: SharedTheme,
+    fixed_size: bool,
+    start_hidden: bool,
+    close_to_tray: bool,
 ) -> Result<(), i32> {
+    let start_hidden = start_hidden && crate::tray::installed();
+    let activate = activate && !start_hidden;
     if windows.borrow().contains_key(&window_id) {
         return Err(-44);
     }
@@ -1276,6 +1302,8 @@ async fn open_managed_window(
                 window_bounds: Some(window_bounds),
                 titlebar,
                 focus: activate,
+                show: !start_hidden,
+                is_resizable: !fixed_size,
                 window_min_size: minimum_size.map(|(width, height)| size(px(width), px(height))),
                 window_decorations,
                 ..Default::default()
@@ -1304,6 +1332,20 @@ async fn open_managed_window(
         .map_err(|_| -45)?;
 
     let handle = AnyWindowHandle::from(handle);
+
+    if close_to_tray || start_hidden {
+        let _ = handle.update(cx, move |_, window, cx| {
+            if start_hidden {
+                crate::tray::remember_hidden(window_id, window);
+            }
+            if close_to_tray {
+                window.on_window_should_close(cx, move |window, _| {
+                    !crate::tray::try_hide(window_id, window)
+                });
+            }
+        });
+    }
+
     windows.borrow_mut().insert(
         window_id,
         ManagedWindowRegistration {
@@ -1382,6 +1424,7 @@ fn report_closed_windows(
         .collect();
 
     for window_id in closed {
+        crate::tray::forget(window_id);
         let placement = windows
             .borrow_mut()
             .remove(&window_id)
@@ -1655,6 +1698,9 @@ mod tests {
             width: 300.,
             height: 200.,
             activate: false,
+            fixed_size: false,
+            start_hidden: false,
+            close_to_tray: false,
             title_bar_style: WindowTitleBarStyle::System,
             initial_state: WindowInitialState::Normal,
             minimum_size: None,

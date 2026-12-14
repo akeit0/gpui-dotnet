@@ -1,6 +1,6 @@
 use std::mem::size_of;
 
-pub const ABI_VERSION: u32 = 11;
+pub const ABI_VERSION: u32 = 12;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -318,7 +318,7 @@ mod tests {
             std::mem::offset_of!(GpuiDotnetApiV3, invalidate_artifacts),
             16 + 8 * pointer_size
         );
-        assert_eq!(ABI_VERSION, 11);
+        assert_eq!(ABI_VERSION, 12);
     }
 
     #[test]
