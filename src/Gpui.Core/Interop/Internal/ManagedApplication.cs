@@ -16,6 +16,9 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
     private readonly NativeRuntime _runtime;
     private readonly ulong _applicationId;
     private readonly Application _application;
+
+    // Tray requests are best-effort: hosts without a system tray ignore them.
+    private readonly bool _supportsTray;
     private readonly ConcurrentDictionary<ulong, ManagedSession> _sessions = new();
     private readonly MenuGenerations _menuActions = new();
     private long _nextMenuActionId;
@@ -27,6 +30,7 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         _runtime = runtime;
         _applicationId = applicationId;
         _application = application;
+        _supportsTray = runtime.Capabilities.SystemTray;
     }
 
     internal Exception? Failure => Volatile.Read(ref _failure);
@@ -73,11 +77,11 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
 
     internal int Ready() => _application.NativeReady() ? 0 : -121;
 
-    public void SetMenuBar(IReadOnlyList<GpuiMenu> menus)
+    public void SetMenuBar(IReadOnlyList<Menu> menus)
     {
         ApplicationExecution.AssertEffectsAllowed();
         ArgumentNullException.ThrowIfNull(menus);
-        GpuiMenu.Validate(menus, nameof(menus));
+        Menu.Validate(menus, nameof(menus));
 
         var records = new List<NativeMenuRecord>();
         var titleBytes = new List<byte>();
@@ -147,6 +151,8 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
 
     public void SetTray(TrayOptions? tray)
     {
+        if (!_supportsTray)
+            return;
         var actions = new Dictionary<ulong, Action>();
         var payload = tray is null ? [] : EncodeTray(tray, actions);
         var generation = _trayActions.Stage(actions);
@@ -250,7 +256,7 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
     }
 
     private void AddMenu(
-        GpuiMenu menu,
+        Menu menu,
         uint parent,
         List<NativeMenuRecord> records,
         List<byte> titleBytes,
@@ -338,8 +344,8 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
                 | (snapshot.Activate ? 2 : 0)
                 | ((ushort)snapshot.TitleBarStyle << 2)
                 | ((ushort)snapshot.InitialState << 4)
-                | (snapshot.StartHidden ? 64 : 0)
-                | (snapshot.CloseToTray ? 128 : 0)
+                | (_supportsTray && snapshot.StartHidden ? 64 : 0)
+                | (_supportsTray && snapshot.CloseToTray ? 128 : 0)
                 | (snapshot.FixedSize ? 256 : 0)
             );
             Dispatch(AppCommand.Open, window.Id, WindowOpenPayload.Encode(snapshot), flags);

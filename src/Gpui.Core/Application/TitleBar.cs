@@ -3,12 +3,12 @@ using static Gpui.Units;
 namespace Gpui;
 
 /// <summary>Rendering choices for the library title bar.</summary>
-public readonly struct GpuiTitleBarOptions
+public readonly struct TitleBarOptions
 {
     /// <summary>
     /// Creates title-bar options. The default follows the native platform menu policy.
     /// </summary>
-    public GpuiTitleBarOptions(bool forceManagedMenuOnMac = false)
+    public TitleBarOptions(bool forceManagedMenuOnMac = false)
     {
         ForceManagedMenuOnMac = forceManagedMenuOnMac;
     }
@@ -27,10 +27,10 @@ public readonly struct GpuiTitleBarOptions
 /// On Windows and Linux this renders the supplied menus as app-side popovers and adds native
 /// caption hit-test regions. On macOS the default is to let the application menu belong to AppKit,
 /// so this reserves the traffic-light area and leaves menu rendering to
-/// <see cref="Application.SetMenuBar"/>. Set <see cref="GpuiTitleBarOptions.ForceManagedMenuOnMac"/>
+/// <see cref="ApplicationMenus.Set"/>. Set <see cref="TitleBarOptions.ForceManagedMenuOnMac"/>
 /// when a custom macOS title bar must render the menus itself.
 /// </remarks>
-public static class GpuiTitleBar
+public static class TitleBar
 {
     private const float HeightPx = 38;
     private const float MacTrafficLightWidthPx = 64;
@@ -40,8 +40,8 @@ public static class GpuiTitleBar
     public static Element Render(
         ref RenderContext ui,
         ReadOnlySpan<char> title,
-        IReadOnlyList<GpuiMenu> menus,
-        GpuiTitleBarOptions options = default
+        IReadOnlyList<Menu> menus,
+        TitleBarOptions options = default
     )
     {
         ValidateMenus(menus);
@@ -58,8 +58,8 @@ public static class GpuiTitleBar
     public static Element Render(
         ref RenderContext ui,
         ReadOnlySpan<byte> utf8Title,
-        IReadOnlyList<GpuiMenu> menus,
-        GpuiTitleBarOptions options = default
+        IReadOnlyList<Menu> menus,
+        TitleBarOptions options = default
     )
     {
         ValidateMenus(menus);
@@ -81,9 +81,9 @@ public static class GpuiTitleBar
     public static Element RenderWindow(
         ref RenderContext ui,
         ReadOnlySpan<char> title,
-        IReadOnlyList<GpuiMenu> menus,
+        IReadOnlyList<Menu> menus,
         Element content,
-        GpuiTitleBarOptions options = default
+        TitleBarOptions options = default
     )
     {
         ValidateMenus(menus);
@@ -101,9 +101,9 @@ public static class GpuiTitleBar
     public static Element RenderWindow(
         ref RenderContext ui,
         ReadOnlySpan<byte> utf8Title,
-        IReadOnlyList<GpuiMenu> menus,
+        IReadOnlyList<Menu> menus,
         Element content,
-        GpuiTitleBarOptions options = default
+        TitleBarOptions options = default
     )
     {
         ValidateMenus(menus);
@@ -120,8 +120,8 @@ public static class GpuiTitleBar
     private static Element RenderCore(
         ref RenderContext ui,
         Element title,
-        IReadOnlyList<GpuiMenu> menus,
-        GpuiTitleBarOptions options
+        IReadOnlyList<Menu> menus,
+        TitleBarOptions options
     )
     {
         var colors = ui.Theme.Colors;
@@ -220,10 +220,7 @@ public static class GpuiTitleBar
             .Background(colors.TitleBarBackground);
     }
 
-    private static Element<DivTag> RenderMenuBar(
-        ref RenderContext ui,
-        IReadOnlyList<GpuiMenu> menus
-    )
+    private static Element<DivTag> RenderMenuBar(ref RenderContext ui, IReadOnlyList<Menu> menus)
     {
         var colors = ui.Theme.Colors;
         var owner = ui.EventBindingOwner;
@@ -250,7 +247,7 @@ public static class GpuiTitleBar
 
     private static Element<DivTag> RenderMenuSurface(
         ref RenderContext ui,
-        GpuiMenu menu,
+        Menu menu,
         ViewBase owner,
         string key,
         ThemeColors colors
@@ -359,7 +356,7 @@ public static class GpuiTitleBar
             .Radius(Px(0))
             .TextColor(textColor);
 
-    private static void ValidateMenus(IReadOnlyList<GpuiMenu> menus)
+    private static void ValidateMenus(IReadOnlyList<Menu> menus)
     {
         ArgumentNullException.ThrowIfNull(menus);
         for (var index = 0; index < menus.Count; index++)
@@ -373,7 +370,7 @@ public static class GpuiTitleBar
                 );
             }
 
-            GpuiMenu.Validate(menu, nameof(menus));
+            Menu.Validate(menu, nameof(menus));
         }
     }
 }

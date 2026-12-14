@@ -61,7 +61,7 @@ internal sealed partial class OverlayGalleryView : View
                                 this,
                                 (view, _) =>
                                     view._window.ShowToast(
-                                        new GpuiToast(
+                                        new Toast(
                                             "overlay-demo",
                                             "File saved",
                                             "The document is ready."
@@ -74,7 +74,7 @@ internal sealed partial class OverlayGalleryView : View
                                 this,
                                 (view, _) =>
                                     view._window.ShowToast(
-                                        new GpuiToast(
+                                        new Toast(
                                             "overlay-demo",
                                             "File updated",
                                             "Same ID, new content."

@@ -5,7 +5,7 @@ namespace Gpui;
 /// <param name="Title">Primary message.</param>
 /// <param name="Description">Optional detail.</param>
 /// <param name="Timeout">Display time. Null uses five seconds; zero keeps the toast until dismissed.</param>
-public sealed record GpuiToast(
+public sealed record Toast(
     string Id,
     string Title,
     string? Description = null,

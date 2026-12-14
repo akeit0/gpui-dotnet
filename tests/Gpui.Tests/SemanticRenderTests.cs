@@ -611,21 +611,21 @@ public sealed class SemanticRenderTests
             var ui = arena.BeginRender(new NoopRenderer(), view);
             var menus = new[]
             {
-                new GpuiMenu(
+                new Menu(
                     "File",
-                    GpuiMenuItem.Command("Open", view.RecordClick),
-                    GpuiMenuItem.Submenu(
-                        new GpuiMenu("Recent", GpuiMenuItem.Command("Example", view.RecordClick))
+                    MenuItem.Command("Open", view.RecordClick),
+                    MenuItem.Submenu(
+                        new Menu("Recent", MenuItem.Command("Example", view.RecordClick))
                     ),
-                    GpuiMenuItem.Separator()
+                    MenuItem.Separator()
                 ),
             };
 
-            var titleBar = GpuiTitleBar.Render(
+            var titleBar = TitleBar.Render(
                 ref ui,
                 "Application"u8,
                 menus,
-                new GpuiTitleBarOptions(forceManagedMenuOnMac: true)
+                new TitleBarOptions(forceManagedMenuOnMac: true)
             );
 
             arena.Validate(titleBar);

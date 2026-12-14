@@ -117,7 +117,7 @@ public sealed class Window
     public void ToggleFullscreen() => _application.ToggleFullscreenWindow(this);
 
     /// <summary>Shows or replaces a window-owned notification.</summary>
-    public void ShowToast(GpuiToast toast) => _application.ShowWindowToast(this, toast);
+    public void ShowToast(Toast toast) => _application.ShowWindowToast(this, toast);
 
     /// <summary>Dismisses a notification by its stable ID.</summary>
     public void DismissToast(string id) => _application.DismissWindowToast(this, id);

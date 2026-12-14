@@ -12,7 +12,7 @@ internal static class WindowToastPayload
     private const uint DefaultTimeoutMilliseconds = 5000;
     private const uint MaxTimeoutMilliseconds = 86_400_000;
 
-    internal static byte[] Encode(GpuiToast toast)
+    internal static byte[] Encode(Toast toast)
     {
         ArgumentNullException.ThrowIfNull(toast);
         var id = Encoding.UTF8.GetBytes(

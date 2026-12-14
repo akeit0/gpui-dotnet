@@ -25,7 +25,9 @@ app.Run();
 
 Pass a `NativeRuntimeOptions` instance in `ApplicationOptions.Runtime` for a custom host.
 Use `app.SetTheme(theme)` to change an existing application. Types now use the shorter names
-`Theme`, `ThemeAppearance`, `ThemeColors` and `ThemeTypography`.
+`Theme`, `ThemeAppearance`, `ThemeColors`, `ThemeTypography`, `Toast`, `Menu`, `MenuItem`,
+`TitleBar` and `TitleBarOptions`. `GpuiException` and `GpuiErrorCode` keep the library prefix.
+The static `Application.Run(root, options, applicationOptions)` takes `ApplicationOptions`.
 
 | Previous API | Replacement |
 | --- | --- |
@@ -41,6 +43,9 @@ Use `app.SetTheme(theme)` to change an existing application. Types now use the s
 | `app.SetMenuBar(...)` | `app.Menus.Set(...)` |
 | `app.SetImageCacheBudget(...)`, `app.EvictImage(path)` | `app.Images.SetBudget(...)`, `app.Images.Evict(path)` |
 | `app.SetTray(...)`, `GpuiTray` | `app.Tray.Set(new TrayOptions { ... })`, `app.Tray.Remove()` |
+| `GpuiToast`, `GpuiMenu`, `GpuiMenuItem` | `Toast`, `Menu`, `MenuItem` |
+| `GpuiTitleBar`, `GpuiTitleBarOptions` | `TitleBar`, `TitleBarOptions` |
+| `NativeRuntime.Load(options).Capabilities` | `app.Capabilities` |
 
 ## Presentation and capabilities
 
@@ -50,22 +55,20 @@ the tray. Visibility reflects GPUI's ability to present frames. A minimized or o
 can remain open. A pending or closed window returns the default presentation.
 
 ```csharp
-var features = Gpui.Interop.NativeRuntime.Load().Capabilities;
-if (features.SystemTray)
+app.Tray.Set(new TrayOptions
 {
-    app.Tray.Set(new TrayOptions
-    {
-        Tooltip = "Documents",
-        Items = [TrayItem.Command("Show", window.Show), TrayItem.Command("Close", window.Close)],
-    });
-}
+    Tooltip = "Documents",
+    Items = [TrayItem.Command("Show", window.Show), TrayItem.Command("Close", window.Close)],
+});
 ```
 
+Tray requests and the `StartHidden` and `HideToTray` window options are best-effort. A host
+without `app.Capabilities.SystemTray` ignores them, so the same code runs on every platform.
 Configure the tray before `Run` for hidden startup. The first item handles a left click.
 `Show` restores and activates the window. An explicit `Close` always closes it.
-Removing the tray restores hidden windows. Check `NativeMenus` for system menu integration
-and `Supports(requirement)` for an extension's ID, version and schema hash. Probe the same
-host that the application will load. On Windows the executable must activate
+Removing the tray restores hidden windows. `app.Capabilities` loads the host selected by
+`ApplicationOptions.Runtime`, which `Run` then uses. Check `NativeMenus` for system menu
+integration and `Supports(requirement)` for an extension's ID, version and schema hash. On Windows the executable must activate
 [Common Controls v6](PACKAGING.md#windows-application-manifest).
 
 ## Controller lifetime and failures

@@ -112,12 +112,6 @@ public sealed class ApplicationIngressTests
             StartHidden = true,
             CloseBehavior = WindowCloseBehavior.HideToTray,
         };
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Throws<PlatformNotSupportedException>(() => app.Tray.Set(tray));
-            Assert.Throws<PlatformNotSupportedException>(() => options.ValidateAndSnapshot());
-            return;
-        }
         var window = app.OpenWindow(Probe.Spec(), options);
         app.Tray.Set(tray);
         items[0] = TrayItem.Command("Changed", () => { });
@@ -177,7 +171,7 @@ public sealed class ApplicationIngressTests
                     second.Resize(new(900, 600));
                     second.Activate();
                     second.ToggleFullscreen();
-                    second.ShowToast(new GpuiToast("save", "Saved"));
+                    second.ShowToast(new Toast("save", "Saved"));
                     second.DismissToast("save");
                     second.ClearToasts();
                     application.Images.SetBudget(200, 8);
@@ -243,15 +237,13 @@ public sealed class ApplicationIngressTests
     public void NativeMenuRejectionPreservesAcceptedSnapshot()
     {
         var application = new Application();
-        var accepted = new GpuiMenu("Accepted");
+        var accepted = new Menu("Accepted");
         application.Menus.Set(accepted);
         MarkRunning(application);
         var host = new Host();
         application.AttachHost(host);
         host.RejectMenu = true;
-        Assert.Throws<InvalidOperationException>(() =>
-            application.Menus.Set(new GpuiMenu("Rejected"))
-        );
+        Assert.Throws<InvalidOperationException>(() => application.Menus.Set(new Menu("Rejected")));
         Assert.Same(accepted, Assert.Single(application.MenuBarSnapshot()!));
     }
 
@@ -304,7 +296,7 @@ public sealed class ApplicationIngressTests
         public void SetImageCacheBudget(ulong maxBytes, ulong maxEntries) =>
             Accept($"budget:{maxBytes}:{maxEntries}");
 
-        public void SetMenuBar(IReadOnlyList<GpuiMenu> menus)
+        public void SetMenuBar(IReadOnlyList<Menu> menus)
         {
             if (RejectMenu)
                 throw new InvalidOperationException("Injected native rejection.");

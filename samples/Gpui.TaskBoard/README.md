@@ -34,8 +34,8 @@ dotnet run --project samples/Gpui.TaskBoard -- --dark
   validation, all dismissed natively via backdrop/Escape plus `OnDismiss`.
 - **Hot keys** — root `OnKeyDown` observer: Ctrl+N, Ctrl+F, Ctrl+S, Ctrl+D.
   Focused inputs win first; the board only observes the rest.
-- **Menus/title bar** — `GpuiMenu[]` installed from an accepted effect and rendered
-  through `GpuiTitleBar.RenderWindow` (native chrome on macOS).
+- **Menus/title bar** — `Menu[]` installed from an accepted effect and rendered
+  through `TitleBar.RenderWindow` (native chrome on macOS).
 
 ## Architecture notes
 

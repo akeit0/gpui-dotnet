@@ -9,11 +9,11 @@ namespace Gpui.Tests;
 public sealed class SynchronousEventAnalyzerTests
 {
     [Theory]
-    [InlineData("GpuiMenuItem.Command(\"Save\", async () => { await Task.Yield(); });", true)]
+    [InlineData("MenuItem.Command(\"Save\", async () => { await Task.Yield(); });", true)]
     [InlineData("Dispatcher.Post(async () => { await Task.Yield(); });", true)]
     [InlineData("Dispatcher.Post(this, async view => { await Task.Yield(); });", true)]
     [InlineData(
-        "Action callback = async () => { await Task.Yield(); }; GpuiMenuItem.Command(\"Save\", callback);",
+        "Action callback = async () => { await Task.Yield(); }; MenuItem.Command(\"Save\", callback);",
         false
     )]
     [InlineData(

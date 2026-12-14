@@ -21,7 +21,7 @@ internal readonly record struct GpuiWindowOpenRequest(Window Window, GpuiWindowS
 internal interface IGpuiApplicationHost
 {
     WindowPresentation Presentation(ulong id) => default;
-    void SetMenuBar(IReadOnlyList<GpuiMenu> menus);
+    void SetMenuBar(IReadOnlyList<Menu> menus);
     void SetTheme(Theme theme);
     void InvalidateTheme() { }
     void SetImageCacheBudget(ulong maxBytes, ulong maxEntries);

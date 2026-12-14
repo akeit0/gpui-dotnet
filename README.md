@@ -298,7 +298,7 @@ window.Activate();
 Window commands such as `ToggleFullscreen()` and `ToggleMaximize()` act on an already-open
 native window.
 
-`window.ShowToast(new GpuiToast("save", "File saved"))` posts a window notification. Posting the
+`window.ShowToast(new Toast("save", "File saved"))` posts a window notification. Posting the
 same ID replaces it; `DismissToast(id)` and `ClearToasts()` close notifications without changing
 the managed View snapshot. The [sample](samples/Gpui.Sample/README.md) has interactive controls.
 
@@ -318,8 +318,8 @@ before native creation emits neither event.
 `Ready` uses the GPUI thread; `Stopped` uses the Run execution thread, or the caller if launching
 that thread fails. `IsReady` reflects the active interval.
 
-Declare application commands once with `GpuiMenu[]`. macOS installs them in the global native menu
-bar. `GpuiTitleBar.RenderWindow` uses the same definitions for a minimal managed menu/title bar on
+Declare application commands once with `Menu[]`. macOS installs them in the global native menu
+bar. `TitleBar.RenderWindow` uses the same definitions for a minimal managed menu/title bar on
 Windows and Linux; macOS keeps its system title bar unless `forceManagedMenuOnMac` is requested.
 The helper is optional—applications may compose `PopoverMenu`, buttons, and control regions
 manually.

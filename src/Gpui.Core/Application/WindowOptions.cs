@@ -57,10 +57,16 @@ public sealed class WindowOptions
     public WindowSize? MinimumSize { get; init; }
     public bool Resizable { get; init; } = true;
 
-    /// <summary>Open hidden on Windows only if an application tray icon is installed.</summary>
+    /// <summary>
+    /// Open hidden while an application tray is installed. Ignored when the host does not
+    /// support a system tray (see <see cref="Interop.RuntimeCapabilities.SystemTray"/>).
+    /// </summary>
     public bool StartHidden { get; init; }
 
-    /// <summary>Hide on user close while the Windows tray is installed. Explicit Close still closes.</summary>
+    /// <summary>
+    /// Behavior for a user close. <see cref="WindowCloseBehavior.HideToTray"/> needs a visible
+    /// tray icon and otherwise closes. Explicit <see cref="Window.Close"/> always closes.
+    /// </summary>
     public WindowCloseBehavior CloseBehavior { get; init; }
 
     internal GpuiWindowSnapshot ValidateAndSnapshot()
@@ -69,8 +75,6 @@ public sealed class WindowOptions
         if (!Enum.IsDefined(CloseBehavior))
             throw new ArgumentOutOfRangeException(nameof(CloseBehavior));
         var hideOnClose = CloseBehavior == WindowCloseBehavior.HideToTray;
-        if ((StartHidden || hideOnClose) && !OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("Tray window options require Windows.");
         if (MinimumSize is { } minimum)
         {
             if (!Resizable)

@@ -264,13 +264,13 @@ public sealed class ApplicationModelTests
         var invoked = false;
 
         application.Menus.Set(
-            new GpuiMenu(
+            new Menu(
                 "File",
-                GpuiMenuItem.Command("Open", () => invoked = true),
-                GpuiMenuItem.Submenu(
-                    new GpuiMenu("Recent", GpuiMenuItem.Command("Example", () => invoked = true))
+                MenuItem.Command("Open", () => invoked = true),
+                MenuItem.Submenu(
+                    new Menu("Recent", MenuItem.Command("Example", () => invoked = true))
                 ),
-                GpuiMenuItem.Separator()
+                MenuItem.Separator()
             )
         );
 
@@ -297,9 +297,7 @@ public sealed class ApplicationModelTests
         Assert.Throws<InvalidOperationException>(window.Minimize);
         Assert.Throws<InvalidOperationException>(window.ToggleMaximize);
         Assert.Throws<InvalidOperationException>(window.ToggleFullscreen);
-        Assert.Throws<InvalidOperationException>(() =>
-            window.ShowToast(new GpuiToast("id", "Title"))
-        );
+        Assert.Throws<InvalidOperationException>(() => window.ShowToast(new Toast("id", "Title")));
         Assert.Throws<InvalidOperationException>(() => window.DismissToast("id"));
         Assert.Throws<InvalidOperationException>(window.ClearToasts);
 

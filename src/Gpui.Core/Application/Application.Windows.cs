@@ -69,93 +69,47 @@ public sealed partial class Application
         }
     }
 
-    internal void MinimizeWindow(Window window)
-    {
-        lock (_ingressGate)
-        {
-            Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
-            IGpuiApplicationHost host;
-            lock (_gate)
-            {
-                ValidateOpenWindow(window);
-                host =
-                    _host
-                    ?? throw new InvalidOperationException("The native window has not opened yet.");
-            }
-            host.MinimizeWindow(window.Id);
-        }
-    }
+    internal void MinimizeWindow(Window window) =>
+        SendToOpenWindow(window, static (host, id) => host.MinimizeWindow(id));
 
-    internal void ToggleMaximizeWindow(Window window)
-    {
-        lock (_ingressGate)
-        {
-            Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
-            IGpuiApplicationHost host;
-            lock (_gate)
-            {
-                ValidateOpenWindow(window);
-                host =
-                    _host
-                    ?? throw new InvalidOperationException("The native window has not opened yet.");
-            }
-            host.ToggleMaximizeWindow(window.Id);
-        }
-    }
+    internal void ToggleMaximizeWindow(Window window) =>
+        SendToOpenWindow(window, static (host, id) => host.ToggleMaximizeWindow(id));
 
-    internal void ToggleFullscreenWindow(Window window)
-    {
-        lock (_ingressGate)
-        {
-            Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
-            IGpuiApplicationHost host;
-            lock (_gate)
-            {
-                ValidateOpenWindow(window);
-                host =
-                    _host
-                    ?? throw new InvalidOperationException("The native window has not opened yet.");
-            }
-            host.ToggleFullscreenWindow(window.Id);
-        }
-    }
+    internal void ToggleFullscreenWindow(Window window) =>
+        SendToOpenWindow(window, static (host, id) => host.ToggleFullscreenWindow(id));
 
-    internal void ShowWindowToast(Window window, GpuiToast toast)
-    {
-        lock (_ingressGate)
-        {
-            Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
-            IGpuiApplicationHost host;
-            lock (_gate)
-            {
-                ValidateOpenWindow(window);
-                host =
-                    _host
-                    ?? throw new InvalidOperationException("The native window has not opened yet.");
-            }
-            host.ShowWindowToast(window.Id, Interop.Internal.WindowToastPayload.Encode(toast));
-        }
-    }
+    internal void ShowWindowToast(Window window, Toast toast) =>
+        SendToOpenWindow(
+            window,
+            Interop.Internal.WindowToastPayload.Encode(toast),
+            static (host, id, payload) => host.ShowWindowToast(id, payload)
+        );
 
     internal void DismissWindowToast(Window window, string id)
     {
-        lock (_ingressGate)
-        {
-            Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
-            IGpuiApplicationHost host;
-            lock (_gate)
-            {
-                ValidateOpenWindow(window);
-                host =
-                    _host
-                    ?? throw new InvalidOperationException("The native window has not opened yet.");
-            }
-            Interop.Internal.WindowToastPayload.ValidateId(id);
-            host.DismissWindowToast(window.Id, id);
-        }
+        Interop.Internal.WindowToastPayload.ValidateId(id);
+        SendToOpenWindow(
+            window,
+            id,
+            static (host, windowId, toastId) => host.DismissWindowToast(windowId, toastId)
+        );
     }
 
-    internal void ClearWindowToasts(Window window)
+    internal void ClearWindowToasts(Window window) =>
+        SendToOpenWindow(window, static (host, id) => host.ClearWindowToasts(id));
+
+    private void SendToOpenWindow(Window window, Action<IGpuiApplicationHost, ulong> send) =>
+        SendToOpenWindow(window, send, static (host, id, send) => send(host, id));
+
+    /// <summary>
+    /// Sends a command that needs a running host. The ingress gate orders it after earlier
+    /// commands without holding the model lock across the native call.
+    /// </summary>
+    private void SendToOpenWindow<TState>(
+        Window window,
+        TState state,
+        Action<IGpuiApplicationHost, ulong, TState> send
+    )
     {
         lock (_ingressGate)
         {
@@ -168,7 +122,7 @@ public sealed partial class Application
                     _host
                     ?? throw new InvalidOperationException("The native window has not opened yet.");
             }
-            host.ClearWindowToasts(window.Id);
+            send(host, window.Id, state);
         }
     }
 

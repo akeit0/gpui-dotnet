@@ -12,7 +12,7 @@ is judged by how much application code it took to work around.
   per-task input identity problem with zero render-time key management.
 - Static handlers, `ulong` click payloads, and `RefreshRanges` selection updates
   avoid per-row closures; this does not establish zero allocations or measured frame time.
-- `GpuiTitleBar.RenderWindow` + effect-installed `GpuiMenu[]` covered the full
+- `TitleBar.RenderWindow` + effect-installed `Menu[]` covered the full
   menu/title story in ~30 lines.
 
 ## Gaps

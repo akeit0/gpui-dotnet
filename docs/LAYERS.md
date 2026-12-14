@@ -99,7 +99,7 @@ deliver it.
 `WindowControlArea` marks Div or Button nodes as native Drag, Minimize, Maximize, or Close regions.
 These are hit-test semantics, not managed click callbacks.
 
-`GpuiTitleBar.RenderWindow` is a managed composition that consumes `GpuiMenu[]`. It preserves the
+`TitleBar.RenderWindow` is a managed composition that consumes `Menu[]`. It preserves the
 native macOS title/menu path by default and supplies minimal managed menus and window controls where
 app-side chrome is appropriate. Applications may force the managed macOS path or build title bars
 manually from the same primitives.

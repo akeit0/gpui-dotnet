@@ -154,7 +154,7 @@ internal sealed partial class TaskBoardShellView : View
     private ListTooltipEvent? _taskTooltip;
     private ulong _tableRevision = 1;
     private ulong _projectionRevision = 1;
-    private GpuiMenu[] _menuBar = [];
+    private Menu[] _menuBar = [];
     private BoardDialog _dialog = BoardDialog.None;
 
     private string _newTitle = string.Empty;
@@ -201,52 +201,52 @@ internal sealed partial class TaskBoardShellView : View
         Invalidate();
     }
 
-    private GpuiMenu[] CreateMenuBar(EffectScope scope) =>
+    private Menu[] CreateMenuBar(EffectScope scope) =>
         [
-            new GpuiMenu(
+            new Menu(
                 "Board",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "New task…",
                     scope.Bind(this, static view => view.OpenNewDialog())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Open selected in window",
                     scope.Bind(this, static view => view.OpenSelectedInWindow())
                 ),
-                GpuiMenuItem.Separator(),
-                GpuiMenuItem.Command(
+                MenuItem.Separator(),
+                MenuItem.Command(
                     "Close window",
                     scope.Bind(this, static view => view.CloseWindow())
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "View",
-                GpuiMenuItem.Command("Sync now", scope.Bind(this, static view => view.SyncNow())),
-                GpuiMenuItem.Command(
+                MenuItem.Command("Sync now", scope.Bind(this, static view => view.SyncNow())),
+                MenuItem.Command(
                     "Toggle light/dark theme",
                     scope.Bind(this, static view => view.ToggleTheme())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Toggle open-only",
                     scope.Bind(this, static view => view.ToggleOnlyOpen())
                 ),
-                GpuiMenuItem.Separator(),
-                GpuiMenuItem.Command(
+                MenuItem.Separator(),
+                MenuItem.Command(
                     "Board settings…",
                     scope.Bind(this, static view => view.ToggleSettings())
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "Task",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Duplicate selected",
                     scope.Bind(this, static view => view.DuplicateSelected())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Toggle selected complete",
                     scope.Bind(this, static view => view.ToggleSelectedComplete())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Delete selected…",
                     scope.Bind(this, static view => view.DeleteSelected())
                 )
@@ -809,7 +809,7 @@ internal sealed partial class TaskBoardShellView : View
             };
             content = ui.VStack(content, overlay).Grow().Height(Percent(100));
         }
-        return GpuiTitleBar.RenderWindow(ref ui, "TaskBoard — Team Projects", _menuBar, content);
+        return TitleBar.RenderWindow(ref ui, "TaskBoard — Team Projects", _menuBar, content);
     }
 
     private Element RenderToolbar(ref RenderContext ui)

@@ -2,14 +2,14 @@ using Gpui;
 
 var stressGrowth = args.Contains("--stress-growth", StringComparer.Ordinal);
 var multiWindow = args.Contains("--multi-window", StringComparer.Ordinal);
-var tray = OperatingSystem.IsWindows() && args.Contains("--tray", StringComparer.Ordinal);
+var tray = args.Contains("--tray", StringComparer.Ordinal);
 var persistWindow = args.Contains("--persist-window", StringComparer.Ordinal);
 var lifecycleLog = args.Contains("--lifecycle-log", StringComparer.Ordinal);
 var savedPlacement = persistWindow ? WindowPlacementStore.Load() : null;
 var application = new Application(new() { Theme = SampleThemes.Light });
 if (lifecycleLog)
 {
-    var capabilities = Gpui.Interop.NativeRuntime.Load().Capabilities;
+    var capabilities = application.Capabilities;
     Console.WriteLine(
         $"Tray={capabilities.SystemTray} Visibility={capabilities.WindowVisibility} NativeMenus={capabilities.NativeMenus}"
     );

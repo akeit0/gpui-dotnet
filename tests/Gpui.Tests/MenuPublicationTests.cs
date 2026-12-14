@@ -31,6 +31,7 @@ public sealed unsafe class MenuPublicationTests
         {
             dispatch_application_menu = &Dispatch,
             dispatch_application_command = &DispatchTray,
+            capabilities = 1,
         };
         var constructor = typeof(NativeRuntime)
             .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
@@ -60,7 +61,7 @@ public sealed unsafe class MenuPublicationTests
         }
         var current = _trayAction;
         Assert.Equal(-64, host.MenuAction(first));
-        host.SetMenuBar([new GpuiMenu("File", GpuiMenuItem.Command("Test", () => calls += 10))]);
+        host.SetMenuBar([new Menu("File", MenuItem.Command("Test", () => calls += 10))]);
         host.MenuApplied(_generation);
         Assert.Equal(0, host.MenuAction(current));
         _status = -62;
@@ -77,6 +78,27 @@ public sealed unsafe class MenuPublicationTests
         Assert.Equal(0, host.MenuAction(_action));
         Assert.Equal(14, calls);
         host.Stop();
+    }
+
+    [Fact]
+    public void HostWithoutTrayCapabilityIgnoresTrayRequests()
+    {
+        var api = new NativeApi { dispatch_application_command = &DispatchTray };
+        var constructor = typeof(NativeRuntime)
+            .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single();
+        var runtime = (NativeRuntime)
+            constructor.Invoke([Pointer.Box(&api, typeof(NativeApi*)), null]);
+        var app = new Application();
+        app.Execution.BindThread();
+        var host = new ManagedApplication(runtime, 1, app);
+        _status = -62;
+        _trayGeneration = 0;
+        host.SetTray(
+            new TrayOptions { Tooltip = "App", Items = [TrayItem.Command("Show", () => { })] }
+        );
+        host.SetTray(null);
+        Assert.Equal(0UL, _trayGeneration);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -105,19 +127,17 @@ public sealed unsafe class MenuPublicationTests
         var host = new ManagedApplication(runtime, 1, application);
         var calls = 0;
         _status = 0;
-        host.SetMenuBar([new GpuiMenu("File", GpuiMenuItem.Command("Old", () => calls++))]);
+        host.SetMenuBar([new Menu("File", MenuItem.Command("Old", () => calls++))]);
         var oldAction = _action;
         host.MenuApplied(_generation);
         _status = -65;
         Assert.Throws<GpuiException>(() =>
-            host.SetMenuBar([
-                new GpuiMenu("File", GpuiMenuItem.Command("Rejected", () => calls += 10)),
-            ])
+            host.SetMenuBar([new Menu("File", MenuItem.Command("Rejected", () => calls += 10))])
         );
         Assert.Equal(0, host.MenuAction(oldAction));
         Assert.Equal(-64, host.MenuAction(_action));
         _status = 0;
-        host.SetMenuBar([new GpuiMenu("File", GpuiMenuItem.Command("New", () => calls += 100))]);
+        host.SetMenuBar([new Menu("File", MenuItem.Command("New", () => calls += 100))]);
         Assert.Equal(0, host.MenuAction(oldAction));
         host.MenuApplied(_generation);
         Assert.Equal(-64, host.MenuAction(oldAction));

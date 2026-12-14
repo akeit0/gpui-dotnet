@@ -5,7 +5,7 @@ public readonly record struct TrayItem(string Label, Action Callback)
     public static TrayItem Command(string label, Action callback) => new(label, callback);
 }
 
-/// <summary>A Windows notification icon. Left-click invokes the first item and right-click opens the menu.</summary>
+/// <summary>A system notification icon. Left-click invokes the first item and right-click opens the menu.</summary>
 public sealed class TrayOptions
 {
     public required string Tooltip { get; init; }

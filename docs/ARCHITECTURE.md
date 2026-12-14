@@ -297,8 +297,8 @@ Title-bar visuals may be native or managed, but window behavior stays native. Se
 `WindowControlArea` operations become GPUI drag and caption hit-test regions; pointer motion does
 not cross into .NET.
 
-`GpuiMenu[]` is a platform-neutral command tree. The native host installs it as the macOS global
-application menu. On Windows and Linux, `GpuiTitleBar.RenderWindow` can render the same definitions
+`Menu[]` is a platform-neutral command tree. The native host installs it as the macOS global
+application menu. On Windows and Linux, `TitleBar.RenderWindow` can render the same definitions
 as managed popover menus. Applications can bypass the helper and compose the primitives directly.
 
 ## Managed project and package split

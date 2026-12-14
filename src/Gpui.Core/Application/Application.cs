@@ -24,7 +24,7 @@ public sealed partial class Application
     // Orders model updates with native enqueueing without holding the model lock across FFI.
     private readonly object _ingressGate = new();
     private readonly Dictionary<ulong, Window> _windows = [];
-    private readonly NativeRuntimeOptions? _runtimeOptions;
+    private readonly Lazy<NativeRuntime> _runtime;
     private Theme _theme;
     private IGpuiApplicationHost? _host;
     private ApplicationState _state;
@@ -58,12 +58,19 @@ public sealed partial class Application
     /// </summary>
     public Application(ApplicationOptions? options = null)
     {
-        _runtimeOptions = options?.Runtime;
+        var runtimeOptions = options?.Runtime;
+        _runtime = new(() => NativeRuntime.Load(runtimeOptions));
         _theme = options?.Theme ?? Theme.Default;
         Tray = new(this);
         Images = new(this);
         Menus = new(this);
     }
+
+    /// <summary>
+    /// Features of the native host this application runs on. The first access loads and
+    /// validates the host selected by <see cref="ApplicationOptions.Runtime"/>.
+    /// </summary>
+    public RuntimeCapabilities Capabilities => _runtime.Value.Capabilities;
 
     public ApplicationTray Tray { get; }
     public ApplicationImages Images { get; }
@@ -205,7 +212,7 @@ public sealed partial class Application
                 Exception? runFailure = null;
                 try
                 {
-                    NativeRuntime.Load(_runtimeOptions).Run(this);
+                    _runtime.Value.Run(this);
                 }
                 catch (Exception exception)
                 {
@@ -273,28 +280,29 @@ public sealed partial class Application
         return true;
     }
 
-    /// <summary>Runs one framework-owned root with the selected native runtime.</summary>
+    /// <summary>Opens one framework-owned root in a new application and runs it.</summary>
     public static void Run<TView>(
         ViewSpec<TView> root,
         WindowOptions? options = null,
-        NativeRuntimeOptions? runtimeOptions = null
+        ApplicationOptions? applicationOptions = null
     )
         where TView : View, IGeneratedViewFactory<TView>
     {
-        var application = new Application(new() { Runtime = runtimeOptions });
+        var application = new Application(applicationOptions);
         application.OpenWindow(root, options);
         application.Run();
     }
 
+    /// <inheritdoc cref="Run{TView}(ViewSpec{TView}, WindowOptions?, ApplicationOptions?)"/>
     public static void Run<TView, TProps>(
         ViewSpec<TView, TProps> root,
         WindowOptions? options = null,
-        NativeRuntimeOptions? runtimeOptions = null
+        ApplicationOptions? applicationOptions = null
     )
         where TProps : IEquatable<TProps>
         where TView : View<TProps>, IGeneratedViewFactory<TView, TProps>
     {
-        var application = new Application(new() { Runtime = runtimeOptions });
+        var application = new Application(applicationOptions);
         application.OpenWindow(root, options);
         application.Run();
     }
@@ -335,7 +343,7 @@ public sealed partial class Application
         }
     }
 
-    internal GpuiMenu[]? MenuBarSnapshot()
+    internal Menu[]? MenuBarSnapshot()
     {
         lock (_gate)
         {

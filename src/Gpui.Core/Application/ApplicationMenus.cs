@@ -7,7 +7,7 @@ public sealed class ApplicationMenus
     internal ApplicationMenus(Application app) => _app = app;
 
     /// <summary>Replace the application menu. Rejected updates preserve the previous generation.</summary>
-    public void Set(params GpuiMenu[] menus)
+    public void Set(params Menu[] menus)
     {
         ArgumentNullException.ThrowIfNull(menus);
         var copy = menus.ToArray();
@@ -16,9 +16,9 @@ public sealed class ApplicationMenus
                 "Menu definitions cannot contain null entries.",
                 nameof(menus)
             );
-        GpuiMenu.Validate(copy, nameof(menus));
+        Menu.Validate(copy, nameof(menus));
         _app.Publish(host => host?.SetMenuBar(copy), _ => Current = copy);
     }
 
-    internal GpuiMenu[]? Current { get; private set; }
+    internal Menu[]? Current { get; private set; }
 }

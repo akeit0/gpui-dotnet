@@ -7,7 +7,7 @@ internal sealed partial class SampleShellView : View
     private SamplePage _page;
 
     private readonly Application Application;
-    private GpuiMenu[] MenuBar = [];
+    private Menu[] MenuBar = [];
     private readonly Window Window;
     private readonly Effect<NoProps> _menus;
 
@@ -202,105 +202,105 @@ internal sealed partial class SampleShellView : View
             .Width(Percent(100))
             .Grow()
             .Background(theme.Colors.Background);
-        return GpuiTitleBar.RenderWindow(ref ui, "GPUI.NET  /  Components"u8, MenuBar, gallery);
+        return TitleBar.RenderWindow(ref ui, "GPUI.NET  /  Components"u8, MenuBar, gallery);
     }
 
-    private GpuiMenu[] CreateMenuBar(EffectScope scope) =>
+    private Menu[] CreateMenuBar(EffectScope scope) =>
         [
-            new GpuiMenu(
+            new Menu(
                 "GPUI.NET",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "About GPUI.NET",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overview))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Toggle light/dark theme",
                     scope.Bind(this, static view => view.ToggleTheme())
                 ),
-                GpuiMenuItem.Separator(),
-                GpuiMenuItem.Command(
+                MenuItem.Separator(),
+                MenuItem.Command(
                     "Close window",
                     scope.Bind(this, static view => view.CloseWindow())
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "File",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "New window",
                     scope.Bind(this, static view => view.OpenNewWindow())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "New custom-title-bar window",
                     scope.Bind(this, static view => view.OpenCustomTitleBarWindow())
                 ),
-                GpuiMenuItem.Separator(),
-                GpuiMenuItem.Command(
+                MenuItem.Separator(),
+                MenuItem.Command(
                     "Close window",
                     scope.Bind(this, static view => view.CloseWindow())
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "View",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Scroll view",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overview))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Reactivity",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Reactivity))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Virtual list",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Activity))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Virtual table",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Tables))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Dock",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Dock))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Images",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Images))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Text",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Text))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Grid",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Grid))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Inputs",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Inputs))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Observers",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Observers))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Keyboard focus",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Focus))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Overlays + tooltips",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overlays))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Windows",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Windows))
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "Help",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "About GPUI.NET",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overview))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Open overlay gallery",
                     scope.Bind(this, static view => view.ShowPage(SamplePage.Overlays))
                 )

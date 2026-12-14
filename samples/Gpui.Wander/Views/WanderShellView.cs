@@ -25,7 +25,7 @@ internal sealed partial class WanderShellView : View
     private readonly Effect<NoProps> _storeWatch;
     private readonly Effect<NoProps> _menus;
     private WanderTab _tab = WanderTab.Explore;
-    private GpuiMenu[] _menuBar = [];
+    private Menu[] _menuBar = [];
 
     public WanderShellView(ViewConstruction construction)
         : base(construction)
@@ -46,39 +46,39 @@ internal sealed partial class WanderShellView : View
         Invalidate();
     }
 
-    private GpuiMenu[] CreateMenuBar(EffectScope scope) =>
+    private Menu[] CreateMenuBar(EffectScope scope) =>
         [
-            new GpuiMenu(
+            new Menu(
                 "Wander",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Reset demo data",
                     scope.Bind(this, static view => view.ResetDemo())
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Toggle light/dark theme",
                     scope.Bind(this, static view => view.ToggleTheme())
                 ),
-                GpuiMenuItem.Separator(),
-                GpuiMenuItem.Command(
+                MenuItem.Separator(),
+                MenuItem.Command(
                     "Close window",
                     scope.Bind(this, static view => view.CloseWindow())
                 )
             ),
-            new GpuiMenu(
+            new Menu(
                 "Go",
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Explore",
                     scope.Bind(this, static view => view.ShowTab(WanderTab.Explore))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Trips",
                     scope.Bind(this, static view => view.ShowTab(WanderTab.Trips))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Stats",
                     scope.Bind(this, static view => view.ShowTab(WanderTab.Stats))
                 ),
-                GpuiMenuItem.Command(
+                MenuItem.Command(
                     "Profile",
                     scope.Bind(this, static view => view.ShowTab(WanderTab.Profile))
                 )
@@ -199,7 +199,7 @@ internal sealed partial class WanderShellView : View
             .Height(Percent(100))
             .Background(theme.Colors.ElementActive)
             .OnKeyDown(this, static (view, key) => view.OnHotKey(key));
-        return GpuiTitleBar.RenderWindow(ref ui, "Wander — Travel Journal", _menuBar, content);
+        return TitleBar.RenderWindow(ref ui, "Wander — Travel Journal", _menuBar, content);
     }
 
     private Element TabBar(ref RenderContext ui, int likes)
