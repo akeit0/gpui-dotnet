@@ -34,7 +34,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [InlineData(true)]
     public void StandaloneSignalFailureFlushesItemChangesMadeDuringRetirement(bool failDuringFlush)
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var trigger = new Signal<int>(0);
         var cleanupSignal = new Signal<int>(0);
         using var healthyItems = new SessionFixture(
@@ -76,7 +76,7 @@ public sealed unsafe partial class RuntimeExecutionTests
         using var registration = failing.View.CapturedLifetime.Register(() => cleanupSignal.Set(1));
 
         // Standalone writes must finish cleanup-generated work without a second callback scope.
-        var error = Assert.Throws<InvalidOperationException>(() => trigger.Set(1));
+        var error = Assert.Throws<GpuiException>(() => trigger.Set(1));
 
         Assert.Same(failing.Session.Failure, error);
         Assert.True(failing.View.Runtime.IsUnmounted);
@@ -90,7 +90,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [Fact]
     public void CleanupGeneratedFlushFailureRetiresItsOwnerAndDrainsFurtherRows()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var trigger = new Signal<int>(0);
         var intermediate = new Signal<int>(0);
         var final = new Signal<int>(0);
@@ -135,7 +135,7 @@ public sealed unsafe partial class RuntimeExecutionTests
         using var firstCleanup = first.View.CapturedLifetime.Register(() => intermediate.Set(1));
         using var secondCleanup = second.View.CapturedLifetime.Register(() => final.Set(1));
 
-        var error = Assert.Throws<InvalidOperationException>(() => trigger.Set(1));
+        var error = Assert.Throws<GpuiException>(() => trigger.Set(1));
 
         Assert.Same(first.Session.Failure, error);
         Assert.Contains("-33", second.Session.Failure!.Message);

@@ -4,7 +4,7 @@ namespace Gpui;
 
 /// <summary>
 /// Open application-owned styling contract for a concrete element tag. Implementations normally
-/// resolve application variants from the active <see cref="GpuiTheme"/> and apply ordinary fluent
+/// resolve application variants from the active <see cref="Theme"/> and apply ordinary fluent
 /// element operations. Variant names and component recipes remain application concerns.
 /// </summary>
 /// <typeparam name="TTag">The element tag accepted by this style.</typeparam>

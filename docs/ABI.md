@@ -14,7 +14,7 @@ C-style signatures here illustrate the internal protocol.
 ## Discovery
 
 ```c
-const gpui_dotnet_api_v3* gpui_dotnet_get_api(uint32_t requested_version);
+const NativeApi* gpui_dotnet_get_api(uint32_t requested_version);
 ```
 
 The API table contains:
@@ -29,6 +29,10 @@ The API table contains:
 - `supports_extension` for independently versioned build-time extension schemas.
 - `dispatch_extension_command` for schema-owned commands to retained extension resources.
 - `invalidate_artifacts` for batched reactive demand-cache invalidation.
+- `capabilities` with bits 0 for Windows tray, 1 for window show/hide and 2 for native menus.
+- `window_presentation(window_id)` returns a cached `u32`. Bits 0–1 encode state, bit 2
+  indicates GPUI visibility, bit 3 indicates activation and bit 4 indicates hidden to tray.
+  The hidden bit takes precedence over visibility and activation. Unknown windows return zero.
 
 The generated base schema hash is deliberately separate from the ABI version. Component IDs,
 operation IDs, capabilities, or payload constraints can change without altering C record layouts;
@@ -39,8 +43,9 @@ that tuple before application startup. Extension-specific definitions never ente
 the generic NativeExtension node carries the tuple, component kind, retained key, and an opaque
 UTF-8 configuration owned by the extension schema.
 
-The API table type is named `GpuiDotnetApiV3`; its `abi_version` field and requested version
-negotiate the protocol. The type name is not a version check.
+The ABI 13 `NativeApi` table is 104 bytes on 64-bit hosts. The capability bits begin at offset
+88 and `window_presentation` begins at offset 96. The loader checks the requested ABI version,
+reported version, table size, schema hash and required function pointers before use.
 
 ## Application and callbacks
 
@@ -60,7 +65,7 @@ callback table provides:
 - window-closed notification;
 - final window placement before window-closed notification;
 - application-menu action dispatch;
-- application-menu installation acknowledgement (`menu_applied(application, generation)`).
+- application-menu installation acknowledgement (`menu_applied(application, command, generation)`).
 
 The callback table starts with `struct_size`, allowing native code to validate the available prefix.
 Every callback is a Cdecl unmanaged function pointer and returns an `int32_t` status.
@@ -84,7 +89,7 @@ still runs before GPUI creates its `App` and is used to enqueue initial windows.
 `application_ready` once after GPUI initialization, processing initial Open commands, and activating
 the application, provided at least one window opened. A nonzero callback status requests native
 shutdown and is returned through the normal application failure path. Managed `Stopped` notification
-is local to `GpuiApplication.Run()` after native return and managed cleanup; it has no ABI callback.
+is local to `Application.Run()` after native return and managed cleanup; it has no ABI callback.
 
 The native application is registered before the application-started callback, so managed code can
 enqueue initial windows synchronously. A window ID is also its render-session ID. Closing one window
@@ -332,57 +337,46 @@ extension-specific IDs or payload layouts in the base ABI.
 
 ## Application commands
 
-`NativeApplicationCommand` is application-scoped and contains a window ID, command, flags, a
-borrowed byte range, and geometry fields. The native entry point validates and copies borrowed data
-before enqueueing an owned command to the GPUI thread.
+ABI 13 uses this 40-byte record on supported 64-bit targets. All fields use C alignment.
 
-Current commands are:
+```c
+typedef struct {
+    uint64_t window_id, generation;
+    const uint8_t *payload;
+    int32_t payload_length;
+    uint16_t command, flags, payload_version, reserved;
+} NativeApplicationCommand;
+```
 
-| Command | Contract |
-|---|---|
-| Open | UTF-8 title, positive restore size, optional position/activation, title-bar style, initial state |
-| OpenWithMinimumSize | versioned UTF-8 title and positive minimum size, plus the Open geometry and flags |
-| Close | existing window ID |
-| Activate | existing window ID, restoring a tray-hidden window first |
-| SetTray (20) | Windows only, window ID zero, versioned tray payload |
-| RemoveTray (21) | Windows only, window ID zero, no payload, restore tray-hidden windows |
-| Minimize | existing window ID |
-| ToggleMaximize | existing window ID |
-| ToggleFullscreen | existing window ID |
-| ShowToast | versioned UTF-8 toast payload, existing window ID |
-| DismissToast | non-empty UTF-8 toast ID, existing window ID |
-| ClearToasts | empty payload, existing window ID |
-| SetTitle | non-empty UTF-8 title |
-| Resize | positive finite width and height |
-| SetTheme | versioned appearance and resolved semantic palette, application-scoped |
-| SetImageCacheBudget | versioned spill budget (bytes, entries), application-scoped |
-| EvictImage | non-empty UTF-8 path, application-scoped broadcast |
-| ManagedCodeUpdated | empty application-scoped Hot Reload invalidation |
+The [generated command table](APPLICATION_COMMANDS.md) specifies scope, allowed flags,
+envelope version and length limits. Window commands require a nonzero ID. Application commands
+require zero. Reserved must be zero. Only tray updates use a nonzero generation. All borrowed
+bytes must remain valid through return. Rust validates and copies data before queueing it.
+For Resize the payload is two little-endian finite positive floats for width and height.
 
 Open flags use bit 0 for optional position, bit 1 for activation, bits 2–3 for `System`, `Custom`,
 or `Hidden` title-bar style, and bits 4–5 for initial state (`Normal`, `Maximized`, or `Fullscreen`).
-ABI 12 adds Windows-only bits 6 (start hidden) and 7 (hide on user close), plus bit 8
+Use Windows-only bits 6 (start hidden) and 7 (hide on user close), plus bit 8
 (disable interactive resizing). Both tray options require a live icon to hide a window.
-Explicit Close bypasses the hide policy. Bit 8 is invalid with OpenWithMinimumSize.
+Explicit Close bypasses the hide policy. Bit 8 excludes a minimum size.
 Bits 9–15 and the fourth value of either two-bit field are rejected. Width, height, and optional
 position are restore bounds when the window opens maximized or fullscreen. Runtime reposition is
 not exposed because the pinned GPUI revision has no durable cross-platform operation for it.
 
-`OpenWithMinimumSize` (command 16) keeps the Open flags and geometry fields. Its borrowed byte
-range contains a 20-byte header: version (`u32`, currently 1), minimum width and height (`f32`),
-title byte length (`u32`), and reserved zero (`u32`), all little-endian. The non-empty UTF-8 title
-follows the header and is limited to 4096 bytes. Both minimum dimensions must be finite, positive,
-and no greater than the restore dimensions. The native entry point validates and copies the entire
-payload before enqueueing a window-open command. Plain Open remains valid for windows with no
-minimum size. The callback table and window-open payload layout are unchanged.
+Open uses six little-endian f32 values for width, height, left, top, minimum width and
+minimum height followed by a UTF-8 title of 1–4096 bytes without NUL. Use zeros for absent
+position or minimum size. Both minimum dimensions must otherwise be positive, finite and
+within the restore size. Command 16 has been retired.
 
-SetTray borrows at most 1 MiB through the title buffer. Six little-endian u32 fields encode
+SetTray borrows at most 1 MiB through the payload buffer. Six little-endian u32 fields encode
 version 1, item count (1–64), tooltip and icon path byte lengths, and two reserved zeros.
 The tooltip (1–127 UTF-16 code units) and optional icon path precede the items. Each item
 contains a unique nonzero little-endian u64 action ID, a little-endian u32 label byte count
 and a nonempty label. All strings use UTF-8 without NUL. Both tray commands require zero
-flags and geometry. Tray actions use `menu_action` with IDs allocated alongside menu IDs.
-Replacing or removing the icon releases its callbacks independently of `menu_applied`.
+flags and a nonzero generation. Tray actions use `menu_action` with IDs allocated alongside menu IDs.
+`menu_applied` acknowledges the menu bar with command 0, tray replacement with 20 and
+removal with 21. Only older generations of that surface retire. Failed submissions leave the
+previous callbacks live.
 The application installs the pending icon before opening its initial windows.
 
 `ShowToast` (command 13) uses the borrowed byte range as a version 1 payload. Its 24-byte header
@@ -394,8 +388,8 @@ entry point checks exact length, bounds, UTF-8, version, and reserved fields bef
 toast into the application command queue. `DismissToast` (14) accepts at most 256 UTF-8 bytes;
 `ClearToasts` (15) has no payload. All three commands target one open window.
 
-The theme command uses the command record's byte pointer as a private fixed-size payload. Payload
-version 2 is 20 sequential little-endian `u32` values: version, appearance (`0` Light or `1` Dark),
+The theme command uses envelope version 1 and a separately versioned payload. The body at
+version 2 has 20 sequential little-endian `u32` values: version, appearance (`0` Light or `1` Dark),
 and 18 resolved RGBA semantic roles. The native entry point requires the exact payload size and
 rejects unsupported versions or appearance values. Resolved roles feed GPUI.NET native rendering and
 the global `gpui-base` theme; application style variants and Rust foundation types do not cross the
@@ -411,7 +405,7 @@ The budget command (id 10) uses the byte pointer as a private fixed-size payload
 version 1 is sequential little-endian `u32` version, `u32` reserved (zero), `u64` maximum spill
 bytes, and `u64` maximum spill entries. The native entry point requires the exact payload size
 and rejects unsupported versions. A zero byte budget disables the spill tier; a zero entry
-count leaves the entry count uncapped. No ABI layout changes: the command record is unchanged.
+count leaves the entry count uncapped.
 
 ## Application menus
 
@@ -688,7 +682,7 @@ requires process isolation.
 
 When changing C layouts or entry points:
 
-1. update Rust records and `GpuiDotnetApiV3` (or introduce the next table version);
+1. update Rust records and `NativeApi` and increment the ABI version;
 2. regenerate `src/Gpui.Core/Interop/NativeMethods.g.cs` through the native build/csbindgen path;
 3. update managed size/version checks and tests;
 4. update this document;

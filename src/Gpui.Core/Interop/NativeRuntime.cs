@@ -5,6 +5,23 @@ using Gpui.Interop.Internal;
 
 namespace Gpui.Interop;
 
+/// <summary>Features advertised by the loaded host. Extension checks include the schema hash.</summary>
+public readonly struct RuntimeCapabilities
+{
+    private readonly NativeRuntime _runtime;
+    private readonly ulong _bits;
+
+    internal RuntimeCapabilities(NativeRuntime runtime, ulong bits) =>
+        (_runtime, _bits) = (runtime, bits);
+
+    public bool SystemTray => (_bits & 1) != 0;
+    public bool WindowVisibility => (_bits & 2) != 0;
+    public bool NativeMenus => (_bits & 4) != 0;
+
+    public bool Supports(NativeExtensionRequirement requirement) =>
+        _runtime is not null && _runtime.Supports(requirement);
+}
+
 /// <summary>
 /// Control-plane wrapper around the versioned native function table. Render operations remain
 /// direct arena writes and event dispatch uses generated numeric tokens rather than delegates.
@@ -13,16 +30,53 @@ public sealed unsafe class NativeRuntime
 {
     private const string ApiExportName = "gpui_dotnet_get_api";
 
-    private readonly GpuiDotnetApiV3* _api;
+    private readonly NativeApi* _api;
     private readonly NativeLibraryHandle? _libraryHandle;
 
-    private NativeRuntime(GpuiDotnetApiV3* api, NativeLibraryHandle? libraryHandle)
+    private NativeRuntime(NativeApi* api, NativeLibraryHandle? libraryHandle)
     {
         _api = api;
         _libraryHandle = libraryHandle;
     }
 
-    internal GpuiDotnetApiV3* Api
+    public RuntimeCapabilities Capabilities
+    {
+        get
+        {
+            var capabilities = new RuntimeCapabilities(this, _api->capabilities);
+            GC.KeepAlive(this);
+            return capabilities;
+        }
+    }
+
+    internal bool Supports(NativeExtensionRequirement requirement)
+    {
+        requirement.Validate(nameof(requirement));
+        var bytes = Encoding.UTF8.GetBytes(requirement.Id);
+        fixed (byte* id = bytes)
+        {
+            var status = _api->supports_extension(
+                id,
+                bytes.Length,
+                requirement.Version,
+                requirement.SchemaHash
+            );
+            GC.KeepAlive(this);
+            return status switch
+            {
+                0 => true,
+                -81 or -82 => false,
+                _ => throw new GpuiException(
+                    NativeStatusDomain.ExtensionSupport,
+                    status,
+                    requirement.Id,
+                    0
+                ),
+            };
+        }
+    }
+
+    internal NativeApi* Api
     {
         get { return _api; }
     }
@@ -48,7 +102,7 @@ public sealed unsafe class NativeRuntime
         {
             libraryHandle = NativeLibraryHandle.Load(options.LibraryPath);
             var export = NativeLibrary.GetExport(libraryHandle.DangerousGetHandle(), ApiExportName);
-            var getApi = (delegate* unmanaged[Cdecl]<uint, GpuiDotnetApiV3*>)export;
+            var getApi = (delegate* unmanaged[Cdecl]<uint, NativeApi*>)export;
             return CreateValidated(
                 getApi(NativeConstants.AbiVersion),
                 libraryHandle,
@@ -63,7 +117,7 @@ public sealed unsafe class NativeRuntime
     }
 
     private static NativeRuntime CreateValidated(
-        GpuiDotnetApiV3* api,
+        NativeApi* api,
         NativeLibraryHandle? libraryHandle = null,
         IReadOnlyList<NativeExtensionRequirement>? requirements = null
     )
@@ -75,10 +129,10 @@ public sealed unsafe class NativeRuntime
             );
         }
 
-        if (api->struct_size < (uint)sizeof(GpuiDotnetApiV3))
+        if (api->struct_size < (uint)sizeof(NativeApi))
         {
             throw new InvalidOperationException(
-                $"Native API table is too small. Managed={sizeof(GpuiDotnetApiV3)}, native={api->struct_size}."
+                $"Native API table is too small. Managed={sizeof(NativeApi)}, native={api->struct_size}."
             );
         }
 
@@ -106,6 +160,7 @@ public sealed unsafe class NativeRuntime
             || api->supports_extension == null
             || api->dispatch_extension_command == null
             || api->invalidate_artifacts == null
+            || api->window_presentation == null
         )
         {
             throw new InvalidOperationException(
@@ -118,7 +173,7 @@ public sealed unsafe class NativeRuntime
     }
 
     private static void ValidateExtensions(
-        GpuiDotnetApiV3* api,
+        NativeApi* api,
         IReadOnlyList<NativeExtensionRequirement>? requirements
     )
     {
@@ -149,19 +204,31 @@ public sealed unsafe class NativeRuntime
                 );
                 if (status == -81)
                 {
-                    throw new InvalidOperationException(
+                    throw new GpuiException(
+                        NativeStatusDomain.ExtensionSupport,
+                        status,
+                        requirement.Id,
+                        0,
                         $"Native host does not provide required extension '{requirement.Id}'."
                     );
                 }
                 if (status == -82)
                 {
-                    throw new InvalidOperationException(
+                    throw new GpuiException(
+                        NativeStatusDomain.ExtensionSupport,
+                        status,
+                        requirement.Id,
+                        0,
                         $"Native host extension '{requirement.Id}' has an incompatible version or schema hash."
                     );
                 }
                 if (status != 0)
                 {
-                    throw new InvalidOperationException(
+                    throw new GpuiException(
+                        NativeStatusDomain.ExtensionSupport,
+                        status,
+                        "ExtensionSupport",
+                        0,
                         $"Native host rejected extension '{requirement.Id}': {NativeStatus.Describe(NativeStatusDomain.ExtensionSupport, status)}."
                     );
                 }
@@ -193,13 +260,17 @@ public sealed unsafe class NativeRuntime
         }
         if (status != 0)
         {
-            throw new InvalidOperationException(
+            throw new GpuiException(
+                NativeStatusDomain.Snapshot,
+                status,
+                "Snapshot",
+                0,
                 $"Native render validation failed: {NativeStatus.Describe(NativeStatusDomain.Snapshot, status)}."
             );
         }
     }
 
-    internal void Run(GpuiApplication application)
+    internal void Run(Application application)
     {
         ArgumentNullException.ThrowIfNull(application);
         var id = checked((ulong)Interlocked.Increment(ref NativeRegistry.NextApplicationId));
@@ -247,7 +318,11 @@ public sealed unsafe class NativeRuntime
 
         if (status != 0)
         {
-            throw new InvalidOperationException(
+            throw new GpuiException(
+                NativeStatusDomain.ApplicationRun,
+                status,
+                "Run",
+                id,
                 $"The native GPUI application stopped with status {status}.",
                 managedApplication.Failure
             );
@@ -280,7 +355,11 @@ public sealed unsafe class NativeRuntime
         }
         if (status != 0)
         {
-            throw new InvalidOperationException(
+            throw new GpuiException(
+                NativeStatusDomain.Notification,
+                status,
+                "Notification",
+                sessionId,
                 $"Native view notification failed for session {sessionId}: {NativeStatus.Describe(NativeStatusDomain.Notification, status)}."
             );
         }

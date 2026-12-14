@@ -40,9 +40,9 @@ public readonly ref struct ViewConstruction
         where TInput : IEquatable<TInput> => Owner.Effect(setup);
 
     public Dispatcher Dispatcher => _view.Dispatcher;
-    public GpuiWindow Window =>
+    public Window Window =>
         Owner.Window ?? throw new InvalidOperationException("No window owns this construction.");
-    public GpuiApplication Application => Window.Application;
+    public Application Application => Window.Application;
 
     /// <summary>A stable work handle; starting production requires an accepted View.</summary>
     public WorkScope Work => _view.Runtime.GetConstructionWorkScope();

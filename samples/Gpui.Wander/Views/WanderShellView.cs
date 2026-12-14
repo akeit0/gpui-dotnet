@@ -20,8 +20,8 @@ internal enum WanderTab
 internal sealed partial class WanderShellView : View
 {
     private readonly TravelStore _store = new();
-    private readonly GpuiApplication _application;
-    private readonly GpuiWindow _window;
+    private readonly Application _application;
+    private readonly Window _window;
     private readonly Effect<NoProps> _storeWatch;
     private readonly Effect<NoProps> _menus;
     private WanderTab _tab = WanderTab.Explore;
@@ -42,7 +42,7 @@ internal sealed partial class WanderShellView : View
     private void InstallMenus(EffectScope scope, NoProps input)
     {
         _menuBar = CreateMenuBar(scope);
-        _application.SetMenuBar(_menuBar);
+        _application.Menus.Set(_menuBar);
         Invalidate();
     }
 
@@ -91,7 +91,7 @@ internal sealed partial class WanderShellView : View
 
     private void ToggleTheme() =>
         _application.SetTheme(
-            _application.Theme.Appearance == GpuiThemeAppearance.Dark
+            _application.Theme.Appearance == ThemeAppearance.Dark
                 ? WanderThemes.Light
                 : WanderThemes.Dark
         );
@@ -221,7 +221,7 @@ internal sealed partial class WanderShellView : View
     private static Element TabButton(
         ref RenderContext ui,
         WanderShellView view,
-        GpuiTheme theme,
+        Theme theme,
         WanderTab tab,
         string badgePrefix,
         long badgeNumber,

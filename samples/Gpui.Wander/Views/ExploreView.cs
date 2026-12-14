@@ -345,7 +345,7 @@ internal sealed partial class ExploreView : View<ExploreProps>
     private static Element StoryTile(
         ref RenderContext ui,
         ExploreView view,
-        GpuiTheme theme,
+        Theme theme,
         Destination? dest,
         int payload
     )
@@ -398,7 +398,7 @@ internal sealed partial class ExploreView : View<ExploreProps>
     private static Element Chip(
         ref RenderContext ui,
         ExploreView view,
-        GpuiTheme theme,
+        Theme theme,
         string label,
         int chip
     ) =>

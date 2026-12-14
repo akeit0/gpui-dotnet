@@ -35,8 +35,6 @@ impl Drop for Session {
     }
 }
 
-pub(crate) const INSTALL_COMMAND: u16 = 20;
-pub(crate) const REMOVE_COMMAND: u16 = 21;
 const PAYLOAD_VERSION: u32 = 1;
 
 pub(crate) const MAX_BYTES: usize = 1 << 20;

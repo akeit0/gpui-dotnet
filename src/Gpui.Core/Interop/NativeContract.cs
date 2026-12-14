@@ -4,7 +4,7 @@ namespace Gpui.Interop;
 
 internal static class NativeConstants
 {
-    internal const uint AbiVersion = 12;
+    internal const uint AbiVersion = 13;
     internal const ulong SchemaHash = SemanticRegistry.SchemaHash;
 }
 
@@ -39,7 +39,7 @@ internal struct NativeThemePayload
     internal uint ScrollbarThumbBackground;
     internal uint ScrollbarTrackBackground;
 
-    internal static NativeThemePayload From(GpuiTheme theme)
+    internal static NativeThemePayload From(Theme theme)
     {
         var colors = theme.Colors;
         return new NativeThemePayload

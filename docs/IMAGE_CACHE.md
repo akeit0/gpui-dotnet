@@ -53,7 +53,7 @@ Details:
 
 ## Managed setting
 
-`GpuiApplication.SetImageCacheBudget(ulong maxBytes, ulong maxEntries)` overrides the spill
+`application.Images.SetBudget(ulong maxBytes, ulong maxEntries)` overrides the spill
 tier process-wide; omitting it keeps the native defaults above. A zero byte budget disables
 the spill tier (pure live-set, minimal memory); a zero entry count leaves the entry count
 uncapped. The value is remembered before `Run` and forwarded when the native host attaches,
@@ -64,7 +64,7 @@ that wants an image kept simply keeps its node mounted.
 ## Changed files
 
 The cache keys by filesystem path and never revalidates content: call
-`GpuiApplication.EvictImage(path)` after overwriting a mounted file. Eviction broadcasts to
+`application.Images.Evict(path)` after overwriting a mounted file. Eviction broadcasts to
 every view, drops the path's decoded bytes and GPU texture (unknown paths are a no-op), and
 re-renders so the next paint reloads from disk. The path must match the value passed to the
 image element exactly. No framework polls file timestamps: like Flutter (`evict()`), Glide

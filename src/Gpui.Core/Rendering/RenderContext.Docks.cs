@@ -72,14 +72,14 @@ public readonly unsafe ref partial struct RenderContext
         DockOptions options = default
     )
     {
-        if (controller.IsBound && !KeyEquals(controller.Utf8KeySpan, key))
+        if (!controller.IsDefault && !KeyEquals(controller.Utf8KeySpan, key))
         {
             throw new ArgumentException(
                 "A Dock controller is already bound to a different area key.",
                 nameof(controller)
             );
         }
-        if (!controller.IsBound)
+        if (controller.IsDefault)
         {
             var byteCount = System.Text.Encoding.UTF8.GetByteCount(key);
             var utf8Key = new byte[byteCount];

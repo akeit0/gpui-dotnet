@@ -13,12 +13,12 @@ public sealed unsafe class NativeLifetimeReviewTests
     [Fact]
     public void StandaloneValidationKeepsArenaAliveDuringNativeCall()
     {
-        var api = new GpuiDotnetApiV3 { validate_render = &CollectDuringValidation };
+        var api = new NativeApi { validate_render = &CollectDuringValidation };
         var constructor = typeof(NativeRuntime)
             .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
             .Single();
         var runtime = (NativeRuntime)
-            constructor.Invoke([Pointer.Box(&api, typeof(GpuiDotnetApiV3*)), null]);
+            constructor.Invoke([Pointer.Box(&api, typeof(NativeApi*)), null]);
         ValidateLastUse(runtime);
         Assert.True(_aliveDuringCall);
         GC.Collect();

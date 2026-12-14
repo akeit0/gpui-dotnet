@@ -12,6 +12,15 @@ use windows::{
 };
 
 const CLASS: PCWSTR = w!("GpuiDotnet.Tray");
+
+struct WindowClass(HINSTANCE);
+impl Drop for WindowClass {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = UnregisterClassW(CLASS, Some(self.0));
+        }
+    }
+}
 const NOTIFY: u32 = WM_APP + 1;
 
 // All shell operations run on the GPUI thread. Never borrow these across a
@@ -22,6 +31,7 @@ thread_local! {
 }
 
 struct Tray {
+    _class: Rc<WindowClass>,
     data: NOTIFYICONDATAW,
     owns_icon: bool,
     taskbar_created: u32,
@@ -67,6 +77,7 @@ pub(crate) fn try_hide(id: u64, window: &gpui::Window) -> bool {
         return false;
     }
     HIDDEN.with_borrow_mut(|hidden| hidden.insert(id, handle));
+    crate::app_host::tray_hidden(id, true);
     true
 }
 
@@ -76,6 +87,7 @@ pub(crate) fn forget(id: u64) {
 
 pub(crate) fn restore(id: u64) {
     if let Some(handle) = HIDDEN.with_borrow_mut(|hidden| hidden.remove(&id)) {
+        crate::app_host::tray_hidden(id, false);
         unsafe {
             let _ = ShowWindowAsync(handle, SW_SHOW);
         }
@@ -84,7 +96,8 @@ pub(crate) fn restore(id: u64) {
 
 pub(crate) fn remove() {
     drop(ACTIVE.take());
-    for handle in HIDDEN.take().into_values() {
+    for (id, handle) in HIDDEN.take() {
+        crate::app_host::tray_hidden(id, false);
         unsafe {
             let _ = ShowWindowAsync(handle, SW_SHOW);
         }
@@ -116,15 +129,22 @@ fn create(
 ) -> windows::core::Result<Tray> {
     unsafe {
         let instance = HINSTANCE(GetModuleHandleW(None)?.0);
-        let class = WNDCLASSW {
-            hInstance: instance,
-            lpszClassName: CLASS,
-            lpfnWndProc: Some(wnd_proc),
-            ..Default::default()
+        // Replacements share the registration until the last menu owner is destroyed.
+        let existing = ACTIVE.with_borrow(|active| active.as_ref().map(|t| t._class.clone()));
+        let class = if let Some(class) = existing {
+            class
+        } else {
+            let registration = WNDCLASSW {
+                hInstance: instance,
+                lpszClassName: CLASS,
+                lpfnWndProc: Some(wnd_proc),
+                ..Default::default()
+            };
+            if RegisterClassW(&registration) == 0 {
+                return Err(windows::core::Error::from_win32());
+            }
+            Rc::new(WindowClass(instance))
         };
-        if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
-            return Err(windows::core::Error::from_win32());
-        }
         let fallback = LoadIconW(None, IDI_APPLICATION)?;
         // The menu owner must be eligible for foreground activation.
         let owner = CreateWindowExW(
@@ -168,6 +188,7 @@ fn create(
             *dst = src;
         }
         let tray = Tray {
+            _class: class,
             data,
             owns_icon: icon.is_some(),
             taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),

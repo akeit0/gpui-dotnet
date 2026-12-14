@@ -52,7 +52,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [Fact]
     public void TaskBoardDeclaresPageAndDialogCommands()
     {
-        var app = new GpuiApplication();
+        var app = new Application();
         var spec = Board.TaskBoardShellView.Spec();
         var window = app.OpenWindow(spec);
         using var fixture = new SessionFixture(

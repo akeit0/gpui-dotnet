@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using Gpui;
 using Gpui.Interop.Internal.Session;
@@ -7,24 +9,20 @@ using Gpui.Interop.Internal.Session;
 namespace Gpui.Interop.Internal;
 
 /// <summary>
-/// Manages the lifetime of native windows for a single <see cref="GpuiApplication"/>.
+/// Manages the lifetime of native windows for a single <see cref="Application"/>.
 /// </summary>
 internal sealed class ManagedApplication : IGpuiApplicationHost
 {
     private readonly NativeRuntime _runtime;
     private readonly ulong _applicationId;
-    private readonly GpuiApplication _application;
+    private readonly Application _application;
     private readonly ConcurrentDictionary<ulong, ManagedSession> _sessions = new();
     private readonly MenuGenerations _menuActions = new();
     private long _nextMenuActionId;
     private Exception? _failure;
     private int _stopped;
 
-    internal ManagedApplication(
-        NativeRuntime runtime,
-        ulong applicationId,
-        GpuiApplication application
-    )
+    internal ManagedApplication(NativeRuntime runtime, ulong applicationId, Application application)
     {
         _runtime = runtime;
         _applicationId = applicationId;
@@ -53,7 +51,7 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         {
             // Invalidation is queued before native schedules the frame. The render callback
             // consumes it on the application thread before using retained fragments.
-            Dispatch(9, 0);
+            Dispatch(AppCommand.RefreshCode, 0);
         }
         catch
         {
@@ -117,7 +115,11 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
                     GC.KeepAlive(_runtime);
                     if (status != 0)
                     {
-                        throw new InvalidOperationException(
+                        throw new GpuiException(
+                            NativeStatusDomain.ApplicationMenu,
+                            status,
+                            "ApplicationMenu",
+                            _applicationId,
                             $"Native menu update failed for application {_applicationId}: {NativeStatus.Describe(NativeStatusDomain.ApplicationMenu, status)}."
                         );
                     }
@@ -131,24 +133,40 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         }
     }
 
-    internal void MenuApplied(ulong generation) => _menuActions.Applied(generation);
+    private readonly MenuGenerations _trayActions = new();
 
-    // Dispatch only queues a command. Protect publication against an immediate native click.
-    private readonly object _trayGate = new();
-    private Dictionary<ulong, Action> _trayActions = [];
+    internal void MenuApplied(ulong generation, ushort command = 0)
+    {
+        if (command == 0)
+            _menuActions.Applied(generation);
+        else if ((AppCommand)command is AppCommand.SetTray or AppCommand.RemoveTray)
+            _trayActions.Applied(generation);
+        else
+            throw new InvalidOperationException("Unknown menu acknowledgement.");
+    }
 
-    public void SetTray(GpuiTray? tray)
+    public void SetTray(TrayOptions? tray)
     {
         var actions = new Dictionary<ulong, Action>();
         var payload = tray is null ? [] : EncodeTray(tray, actions);
-        lock (_trayGate)
+        var generation = _trayActions.Stage(actions);
+        try
         {
-            DispatchBytes(tray is null ? (ushort)21 : (ushort)20, 0, payload);
-            _trayActions = actions;
+            Dispatch(
+                tray is null ? AppCommand.RemoveTray : AppCommand.SetTray,
+                0,
+                payload,
+                generation: generation
+            );
+        }
+        catch
+        {
+            _trayActions.Reject(generation);
+            throw;
         }
     }
 
-    private byte[] EncodeTray(GpuiTray tray, Dictionary<ulong, Action> actions)
+    private byte[] EncodeTray(TrayOptions tray, Dictionary<ulong, Action> actions)
     {
         using var payload = new MemoryStream();
         using var writer = new BinaryWriter(payload);
@@ -173,42 +191,22 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         return payload.ToArray();
     }
 
-    public void SetTheme(GpuiTheme theme)
+    public void SetTheme(Theme theme)
     {
         ApplicationExecution.AssertEffectsAllowed();
         ArgumentNullException.ThrowIfNull(theme);
         var payload = NativeThemePayload.From(theme);
-        unsafe
-        {
-            var payloadPointer = &payload;
-            var native = new NativeApplicationCommand
-            {
-                window_id = 0,
-                command = 8,
-                flags = 0,
-                reserved = 0,
-                title = (byte*)payloadPointer,
-                title_length = sizeof(NativeThemePayload),
-                reserved2 = 0,
-                left = 0,
-                top = 0,
-                width = 0,
-                height = 0,
-            };
-            var status = _runtime.Api->dispatch_application_command(_applicationId, &native);
-            GC.KeepAlive(_runtime);
-            if (status != 0)
-            {
-                throw new InvalidOperationException(
-                    $"Native theme update failed for application {_applicationId}: {NativeStatus.Describe(NativeStatusDomain.ApplicationCommand, status)}."
-                );
-            }
-        }
+        Dispatch(
+            AppCommand.SetTheme,
+            0,
+            MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref payload, 1))
+        );
+    }
 
+    public void InvalidateTheme()
+    {
         foreach (var session in _sessions.Values)
-        {
             session.InvalidateAllViews();
-        }
     }
 
     public void SetImageCacheBudget(ulong maxBytes, ulong maxEntries)
@@ -221,32 +219,11 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
             MaxBytes = maxBytes,
             MaxEntries = maxEntries,
         };
-        unsafe
-        {
-            var payloadPointer = &payload;
-            var native = new NativeApplicationCommand
-            {
-                window_id = 0,
-                command = 10,
-                flags = 0,
-                reserved = 0,
-                title = (byte*)payloadPointer,
-                title_length = sizeof(NativeImageCacheBudget),
-                reserved2 = 0,
-                left = 0,
-                top = 0,
-                width = 0,
-                height = 0,
-            };
-            var status = _runtime.Api->dispatch_application_command(_applicationId, &native);
-            GC.KeepAlive(_runtime);
-            if (status != 0)
-            {
-                throw new InvalidOperationException(
-                    $"Native image cache budget update failed for application {_applicationId}: {NativeStatus.Describe(NativeStatusDomain.ApplicationCommand, status)}."
-                );
-            }
-        }
+        Dispatch(
+            AppCommand.SetImageBudget,
+            0,
+            MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref payload, 1))
+        );
     }
 
     internal int MenuAction(ulong actionId)
@@ -255,13 +232,9 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         {
             return -65;
         }
-        var callback = _menuActions.Find(actionId);
+        var callback = _menuActions.Find(actionId) ?? _trayActions.Find(actionId);
         if (callback is null)
-        {
-            lock (_trayGate)
-                if (!_trayActions.TryGetValue(actionId, out callback))
-                    return -64;
-        }
+            return -64;
 
         try
         {
@@ -333,7 +306,7 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         );
     }
 
-    public void OpenWindow(GpuiWindow window, GpuiWindowSnapshot snapshot)
+    public void OpenWindow(Window window, GpuiWindowSnapshot snapshot)
     {
         ApplicationExecution.AssertEffectsAllowed();
         if (Volatile.Read(ref _stopped) != 0)
@@ -369,36 +342,7 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
                 | (snapshot.CloseToTray ? 128 : 0)
                 | (snapshot.FixedSize ? 256 : 0)
             );
-            if (snapshot.MinimumWidth is { } minimumWidth)
-            {
-                DispatchBytes(
-                    16,
-                    window.Id,
-                    WindowOpenPayload.Encode(
-                        snapshot.Title,
-                        minimumWidth,
-                        snapshot.MinimumHeight!.Value
-                    ),
-                    snapshot.Left ?? 0,
-                    snapshot.Top ?? 0,
-                    snapshot.Width,
-                    snapshot.Height,
-                    flags
-                );
-            }
-            else
-            {
-                Dispatch(
-                    1,
-                    window.Id,
-                    snapshot.Title,
-                    snapshot.Left ?? 0,
-                    snapshot.Top ?? 0,
-                    snapshot.Width,
-                    snapshot.Height,
-                    flags
-                );
-            }
+            Dispatch(AppCommand.Open, window.Id, WindowOpenPayload.Encode(snapshot), flags);
         }
         catch
         {
@@ -409,29 +353,44 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         }
     }
 
-    public void CloseWindow(ulong windowId) => Dispatch(2, windowId);
+    public void CloseWindow(ulong id) => Dispatch(AppCommand.Close, id);
 
-    public void ActivateWindow(ulong windowId) => Dispatch(3, windowId);
+    public void ActivateWindow(ulong id) => Dispatch(AppCommand.Activate, id);
 
-    public void MinimizeWindow(ulong windowId) => Dispatch(6, windowId);
+    public void MinimizeWindow(ulong id) => Dispatch(AppCommand.Minimize, id);
 
-    public void ToggleMaximizeWindow(ulong windowId) => Dispatch(7, windowId);
+    public void ToggleMaximizeWindow(ulong id) => Dispatch(AppCommand.ToggleMaximize, id);
 
-    public void ToggleFullscreenWindow(ulong windowId) => Dispatch(12, windowId);
+    public void ToggleFullscreenWindow(ulong id) => Dispatch(AppCommand.ToggleFullscreen, id);
 
-    public void ShowWindowToast(ulong windowId, byte[] payload) =>
-        DispatchBytes(13, windowId, payload);
+    public void ShowWindowToast(ulong id, byte[] payload) =>
+        Dispatch(AppCommand.ShowToast, id, payload);
 
-    public void DismissWindowToast(ulong windowId, string id) => Dispatch(14, windowId, id);
+    public void DismissWindowToast(ulong id, string toastId) =>
+        Dispatch(AppCommand.DismissToast, id, Encoding.UTF8.GetBytes(toastId));
 
-    public void ClearWindowToasts(ulong windowId) => Dispatch(15, windowId);
+    public void ClearWindowToasts(ulong id) => Dispatch(AppCommand.ClearToasts, id);
 
-    public void SetWindowTitle(ulong windowId, string title) => Dispatch(4, windowId, title);
+    public void SetWindowTitle(ulong id, string title) =>
+        Dispatch(AppCommand.SetTitle, id, Encoding.UTF8.GetBytes(title));
 
-    public void EvictImage(string path) => Dispatch(11, 0, path);
+    public void EvictImage(string path) =>
+        Dispatch(AppCommand.EvictImage, 0, Encoding.UTF8.GetBytes(path));
 
-    public void ResizeWindow(ulong windowId, float width, float height) =>
-        Dispatch(5, windowId, width: width, height: height);
+    public void ResizeWindow(ulong id, float width, float height)
+    {
+        Span<byte> size = stackalloc byte[8];
+        BinaryPrimitives.WriteSingleLittleEndian(size, width);
+        BinaryPrimitives.WriteSingleLittleEndian(size[4..], height);
+        Dispatch(AppCommand.Resize, id, size);
+    }
+
+    public unsafe WindowPresentation Presentation(ulong id)
+    {
+        var flags = _runtime.Api->window_presentation(id);
+        GC.KeepAlive(_runtime);
+        return WindowPresentation.FromFlags(flags);
+    }
 
     internal int WindowClosed(ulong windowId, int nativeStatus)
     {
@@ -439,7 +398,11 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         if (failed)
         {
             RecordFailure(
-                new InvalidOperationException(
+                new GpuiException(
+                    NativeStatusDomain.ApplicationRun,
+                    nativeStatus,
+                    "WindowClosed",
+                    windowId,
                     $"Native window {windowId} closed with status {nativeStatus}."
                 )
             );
@@ -455,7 +418,7 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
                 failed = true;
             }
         }
-        _application.NativeWindowClosed(windowId);
+        _application.NativeWindowClosed(windowId, failed);
         return failed ? -121 : 0;
     }
 
@@ -490,12 +453,10 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
             return -121;
         return _application.NativeWindowPlacement(
             windowId,
-            new GpuiWindowPlacement(
-                placement.left,
-                placement.top,
-                placement.width,
-                placement.height,
-                (WindowInitialState)placement.state
+            new WindowPlacement(
+                new(placement.left, placement.top),
+                new(placement.width, placement.height),
+                (WindowState)placement.state
             )
         )
             ? 0
@@ -510,8 +471,7 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
         }
 
         _menuActions.Clear();
-        lock (_trayGate)
-            _trayActions.Clear();
+        _trayActions.Clear();
 
         foreach (var (windowId, session) in _sessions.ToArray())
         {
@@ -527,7 +487,11 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
             }
             try
             {
-                _application.NativeWindowClosed(windowId);
+                _application.NativeWindowClosed(
+                    windowId,
+                    failed: session.Failure is not null,
+                    stopping: true
+                );
             }
             catch (Exception exception)
             {
@@ -555,72 +519,37 @@ internal sealed class ManagedApplication : IGpuiApplicationHost
     }
 
     private unsafe void Dispatch(
-        ushort command,
+        AppCommand command,
         ulong windowId,
-        string? title = null,
-        float left = 0,
-        float top = 0,
-        float width = 0,
-        float height = 0,
-        ushort flags = 0
-    )
-    {
-        ApplicationExecution.AssertEffectsAllowed();
-        if (Volatile.Read(ref _stopped) != 0)
-        {
-            throw new InvalidOperationException("The GPUI application is stopping.");
-        }
-
-        DispatchBytes(
-            command,
-            windowId,
-            title is null ? Array.Empty<byte>() : Encoding.UTF8.GetBytes(title),
-            left,
-            top,
-            width,
-            height,
-            flags
-        );
-    }
-
-    private unsafe void DispatchBytes(
-        ushort command,
-        ulong windowId,
-        byte[] payload,
-        float left = 0,
-        float top = 0,
-        float width = 0,
-        float height = 0,
-        ushort flags = 0
+        ReadOnlySpan<byte> payload = default,
+        ushort flags = 0,
+        ulong generation = 0
     )
     {
         ApplicationExecution.AssertEffectsAllowed();
         if (Volatile.Read(ref _stopped) != 0)
             throw new InvalidOperationException("The GPUI application is stopping.");
-        fixed (byte* payloadPointer = payload)
+        fixed (byte* pointer = payload)
         {
             var native = new NativeApplicationCommand
             {
                 window_id = windowId,
-                command = command,
+                generation = generation,
+                command = (ushort)command,
                 flags = flags,
-                reserved = 0,
-                title = payloadPointer,
-                title_length = payload.Length,
-                reserved2 = 0,
-                left = left,
-                top = top,
-                width = width,
-                height = height,
+                payload = pointer,
+                payload_length = payload.Length,
+                payload_version = command.Version(),
             };
             var status = _runtime.Api->dispatch_application_command(_applicationId, &native);
             GC.KeepAlive(_runtime);
             if (status != 0)
-            {
-                throw new InvalidOperationException(
-                    $"Native application command {command} failed for application {_applicationId}, window {windowId}: {NativeStatus.Describe(NativeStatusDomain.ApplicationCommand, status)}."
+                throw new GpuiException(
+                    NativeStatusDomain.ApplicationCommand,
+                    status,
+                    command.ToString(),
+                    windowId == 0 ? _applicationId : windowId
                 );
-            }
         }
     }
 }

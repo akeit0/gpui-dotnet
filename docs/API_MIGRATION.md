@@ -1,0 +1,83 @@
+# Upgrading to ABI 13
+
+Rebuild the application and any custom native hosts together. ABI 13 changes the function table,
+application command record and menu acknowledgement callback. Older hosts fail negotiation.
+The [ABI reference](ABI.md) describes the wire format.
+
+## Application setup
+
+```csharp
+using Gpui;
+
+var app = new Application(new()
+{
+    Theme = Theme.CreateDefault(ThemeAppearance.Dark),
+});
+var window = app.OpenWindow(DocumentView.Spec(), new WindowOptions
+{
+    Title = "Document",
+    Size = new(960, 640),
+    MinimumSize = new(480, 320),
+    Position = new(60, 80),
+});
+app.Run();
+```
+
+Pass a `NativeRuntimeOptions` instance in `ApplicationOptions.Runtime` for a custom host.
+Use `app.SetTheme(theme)` to change an existing application. Types now use the shorter names
+`Theme`, `ThemeAppearance`, `ThemeColors` and `ThemeTypography`.
+
+| Previous API | Replacement |
+| --- | --- |
+| `GpuiApplication`, `GpuiWindow`, `GpuiWindowOptions` | `Application`, `Window`, `WindowOptions` |
+| `Width`, `Height` | `Size = new(width, height)` |
+| `Left`, `Top` | `Position = new(left, top)`, or omit both by leaving it null |
+| `MinimumWidth`, `MinimumHeight` | `MinimumSize = new(width, height)` |
+| `FixedSize = true` | `Resizable = false` without a minimum size |
+| `CloseToTray = true` | `CloseBehavior = WindowCloseBehavior.HideToTray` |
+| `WindowInitialState` | `WindowState` |
+| `window.Resize(w, h)` | `window.Resize(new(w, h))` |
+| `GpuiWindowPlacement` | `WindowPlacement` with nested `Position`, `Size` and `State`. Migrate saved JSON or reset it. |
+| `app.SetMenuBar(...)` | `app.Menus.Set(...)` |
+| `app.SetImageCacheBudget(...)`, `app.EvictImage(path)` | `app.Images.SetBudget(...)`, `app.Images.Evict(path)` |
+| `app.SetTray(...)`, `GpuiTray` | `app.Tray.Set(new TrayOptions { ... })`, `app.Tray.Remove()` |
+
+## Presentation and capabilities
+
+`window.Lifecycle` tracks Pending, Open, Closing, Closed and Failed. Read `window.Presentation`
+once for a consistent sample of state, activation, visibility and whether the window is hidden to
+the tray. Visibility reflects GPUI's ability to present frames. A minimized or obscured window
+can remain open. A pending or closed window returns the default presentation.
+
+```csharp
+var features = Gpui.Interop.NativeRuntime.Load().Capabilities;
+if (features.SystemTray)
+{
+    app.Tray.Set(new TrayOptions
+    {
+        Tooltip = "Documents",
+        Items = [TrayItem.Command("Show", window.Show), TrayItem.Command("Close", window.Close)],
+    });
+}
+```
+
+Configure the tray before `Run` for hidden startup. The first item handles a left click.
+`Show` restores and activates the window. An explicit `Close` always closes it.
+Removing the tray restores hidden windows. Check `NativeMenus` for system menu integration
+and `Supports(requirement)` for an extension's ID, version and schema hash. Probe the same
+host that the application will load. On Windows the executable must activate
+[Common Controls v6](PACKAGING.md#windows-application-manifest).
+
+## Controller lifetime and failures
+
+Replace `IsBound` with `!IsDefault` when checking whether a controller was initialized.
+`IsAttached` means the owner is mounted. A resource may already have left its accepted
+snapshot. Use `TryFocus()`, `TryScrollToItem(index)` or another available `Try` method when
+a missing target is routine. They return false for unavailable targets. Invalid arguments
+on attached controls, queue pressure and other failures still surface as exceptions.
+
+A successful dispatch means the queue accepted the command. Observe window events for
+native open and close completion. Rejected commands leave the previously accepted managed
+state intact. Handle `GpuiException` using `Code`, and log `Domain`, `Status`, `Operation`
+and `TargetId` for diagnosis. The same numeric status can mean different things in different
+domains.

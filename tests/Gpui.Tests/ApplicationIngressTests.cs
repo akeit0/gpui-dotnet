@@ -7,49 +7,125 @@ namespace Gpui.Tests;
 public sealed class ApplicationIngressTests
 {
     [Fact]
+    public void LifetimeAndPresentationAreIndependent()
+    {
+        var theme = Theme.CreateDefault(ThemeAppearance.Dark);
+        var app = new Application(new() { Theme = theme });
+        Assert.Same(theme, app.Theme);
+        var window = app.OpenWindow(Probe.Spec());
+        var failed = app.OpenWindow(Probe.Spec());
+        Assert.Equal(WindowLifecycle.Pending, window.Lifecycle);
+        MarkRunning(app);
+        var host = new Host();
+        app.AttachHost(host);
+        app.NativeWindowClosed(failed.Id, failed: true);
+        Assert.Equal(WindowLifecycle.Failed, failed.Lifecycle);
+        Assert.True(app.NativeWindowOpened(window.Id));
+        Assert.Equal(WindowLifecycle.Open, window.Lifecycle);
+        host.Bits = 1 | 4 | 8;
+        Assert.True(window.IsVisible);
+        Assert.True(window.IsActive);
+        Assert.Equal(WindowState.Maximized, window.State);
+        host.Bits |= 16;
+        Assert.True(window.Presentation.IsHiddenToTray);
+        Assert.False(window.IsVisible);
+        Assert.False(window.IsActive);
+        window.Close();
+        Assert.Equal(WindowLifecycle.Closing, window.Lifecycle);
+        app.NativeWindowClosed(window.Id);
+        Assert.Equal(WindowLifecycle.Closed, window.Lifecycle);
+        Assert.Equal(default, window.Presentation);
+    }
+
+    [Fact]
+    public void PendingWindowMutationsEnforceOpenInvariants()
+    {
+        var app = new Application();
+        var window = app.OpenWindow(Probe.Spec(), new() { MinimumSize = new(480, 320) });
+        var before = window.Snapshot;
+        Assert.Throws<ArgumentOutOfRangeException>(() => window.Resize(new(200, 150)));
+        Assert.Throws<ArgumentException>(() => window.SetTitle(new string('é', 2049)));
+        Assert.Equal(before, window.Snapshot);
+        window.Resize(new(480, 320));
+        window.SetTitle(new string('é', 2048));
+    }
+
+    [Fact]
+    public void RejectedCommandsPreserveAcceptedState()
+    {
+        var app = new Application();
+        var window = app.OpenWindow(Probe.Spec());
+        var snapshot = window.Snapshot;
+        var original = app.Theme;
+        app.Images.SetBudget(10, 2);
+        MarkRunning(app);
+        var host = new Host();
+        app.AttachHost(host);
+        host.RejectCommands = true;
+        Assert.Throws<InvalidOperationException>(() => app.OpenWindow(Probe.Spec()));
+        Assert.Equal(snapshot, window.Snapshot);
+        Assert.Throws<InvalidOperationException>(() =>
+            app.SetTheme(Theme.CreateDefault(ThemeAppearance.Dark))
+        );
+        Assert.Throws<InvalidOperationException>(() => app.Images.SetBudget(20, 1));
+        Assert.Throws<InvalidOperationException>(() => window.Resize(new(800, 600)));
+        Assert.Throws<InvalidOperationException>(() => window.SetTitle("Rejected"));
+        Assert.Same(original, app.Theme);
+        Assert.Equal((10UL, 2UL), app.ImageCacheBudgetSnapshot()!.Value);
+        Assert.Equal(snapshot, window.Snapshot);
+    }
+
+    [Fact]
     public void TrayAndWindowOptionsRejectInvalidConfigurations()
     {
-        var tray = new GpuiTray { Tooltip = new string('x', 128), Items = [("Show", () => { })] };
+        var tray = new TrayOptions
+        {
+            Tooltip = new string('x', 128),
+            Items = [TrayItem.Command("Show", () => { })],
+        };
         Assert.Throws<ArgumentException>(() => tray.Snapshot());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new GpuiTray { Tooltip = "App", Items = [] }.Snapshot()
+            new TrayOptions { Tooltip = "App", Items = [] }.Snapshot()
         );
         Assert.Throws<ArgumentException>(() =>
-            new GpuiTray { Tooltip = "App", Items = [("bad\0label", () => { })] }.Snapshot()
+            new TrayOptions
+            {
+                Tooltip = "App",
+                Items = [TrayItem.Command("bad\0label", () => { })],
+            }.Snapshot()
         );
-        var fixedWindow = new GpuiWindowOptions { FixedSize = true };
+        var fixedWindow = new WindowOptions { Resizable = false };
         Assert.True(fixedWindow.ValidateAndSnapshot().FixedSize);
         Assert.Throws<ArgumentException>(() =>
-            new GpuiWindowOptions
-            {
-                FixedSize = true,
-                MinimumWidth = 10,
-                MinimumHeight = 10,
-            }.ValidateAndSnapshot()
+            new WindowOptions { Resizable = false, MinimumSize = new(10, 10) }.ValidateAndSnapshot()
         );
     }
 
     [Fact]
     public void TraySnapshotPrecedesInitialWindowsAndShowActivates()
     {
-        var app = new GpuiApplication();
-        var items = new (string Label, Action Callback)[] { ("Show", () => { }) };
-        var tray = new GpuiTray { Tooltip = "App", Items = items };
-        var options = new GpuiWindowOptions { StartHidden = true, CloseToTray = true };
+        var app = new Application();
+        var items = new TrayItem[] { TrayItem.Command("Show", () => { }) };
+        var tray = new TrayOptions { Tooltip = "App", Items = items };
+        var options = new WindowOptions
+        {
+            StartHidden = true,
+            CloseBehavior = WindowCloseBehavior.HideToTray,
+        };
         if (!OperatingSystem.IsWindows())
         {
-            Assert.Throws<PlatformNotSupportedException>(() => app.SetTray(tray));
+            Assert.Throws<PlatformNotSupportedException>(() => app.Tray.Set(tray));
             Assert.Throws<PlatformNotSupportedException>(() => options.ValidateAndSnapshot());
             return;
         }
         var window = app.OpenWindow(Probe.Spec(), options);
-        app.SetTray(tray);
-        items[0] = ("Changed", () => { });
+        app.Tray.Set(tray);
+        items[0] = TrayItem.Command("Changed", () => { });
         var host = new Host();
         MarkRunning(app);
         app.AttachHost(host);
         window.Show();
-        app.RemoveTray();
+        app.Tray.Remove();
         Assert.Equal(
             new[]
             {
@@ -67,10 +143,10 @@ public sealed class ApplicationIngressTests
     public async Task StartupOrdersAllInitialWindowsBeforeConcurrentCommands()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var application = new GpuiApplication();
+        var application = new Application();
         var first = application.OpenWindow(Probe.Spec());
         var second = application.OpenWindow(Probe.Spec());
-        application.SetImageCacheBudget(100, 4);
+        application.Images.SetBudget(100, 4);
         var host = new Host();
         using var opening = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
@@ -98,14 +174,14 @@ public sealed class ApplicationIngressTests
                 {
                     producing.Set();
                     second.SetTitle("Updated");
-                    second.Resize(900, 600);
+                    second.Resize(new(900, 600));
                     second.Activate();
                     second.ToggleFullscreen();
                     second.ShowToast(new GpuiToast("save", "Saved"));
                     second.DismissToast("save");
                     second.ClearToasts();
-                    application.SetImageCacheBudget(200, 8);
-                    application.SetTheme(GpuiTheme.Default);
+                    application.Images.SetBudget(200, 8);
+                    application.SetTheme(Theme.Default);
                     second.Close();
                 },
                 cancellationToken
@@ -146,12 +222,12 @@ public sealed class ApplicationIngressTests
     [Fact]
     public void PendingCloseAndLatestSettingsAreFoldedIntoStartup()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var cancelled = application.OpenWindow(Probe.Spec());
         var remaining = application.OpenWindow(Probe.Spec());
         cancelled.Close();
         remaining.SetTitle("Latest");
-        application.SetImageCacheBudget(123, 5);
+        application.Images.SetBudget(123, 5);
         MarkRunning(application);
         var host = new Host();
         application.AttachHost(host);
@@ -166,15 +242,15 @@ public sealed class ApplicationIngressTests
     [Fact]
     public void NativeMenuRejectionPreservesAcceptedSnapshot()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var accepted = new GpuiMenu("Accepted");
-        application.SetMenuBar(accepted);
+        application.Menus.Set(accepted);
         MarkRunning(application);
         var host = new Host();
         application.AttachHost(host);
         host.RejectMenu = true;
         Assert.Throws<InvalidOperationException>(() =>
-            application.SetMenuBar(new GpuiMenu("Rejected"))
+            application.Menus.Set(new GpuiMenu("Rejected"))
         );
         Assert.Same(accepted, Assert.Single(application.MenuBarSnapshot()!));
     }
@@ -182,7 +258,7 @@ public sealed class ApplicationIngressTests
     [Fact]
     public void ReadyFollowsHostAttachmentAndRunsOnce()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         application.OpenWindow(Probe.Spec());
         MarkRunning(application);
         Assert.False(application.NativeReady());
@@ -198,10 +274,10 @@ public sealed class ApplicationIngressTests
         Assert.Equal(1, readyCount);
     }
 
-    private static void MarkRunning(GpuiApplication application)
+    private static void MarkRunning(Application application)
     {
         // Exercise attachment without starting a native event loop or constructing Views.
-        var state = typeof(GpuiApplication).GetField(
+        var state = typeof(Application).GetField(
             "_state",
             BindingFlags.Instance | BindingFlags.NonPublic
         )!;
@@ -211,14 +287,22 @@ public sealed class ApplicationIngressTests
     private sealed class Host : IGpuiApplicationHost
     {
         internal readonly ConcurrentQueue<string> Commands = new();
-        internal Action<GpuiWindow>? Opening;
+        internal Action<Window>? Opening;
         internal string? OpenedTitle;
         internal bool RejectMenu;
+        internal bool RejectCommands;
 
-        public void SetTheme(GpuiTheme theme) => Commands.Enqueue("theme");
+        private void Accept(string command)
+        {
+            if (RejectCommands)
+                throw new InvalidOperationException("Injected native rejection.");
+            Commands.Enqueue(command);
+        }
+
+        public void SetTheme(Theme theme) => Accept("theme");
 
         public void SetImageCacheBudget(ulong maxBytes, ulong maxEntries) =>
-            Commands.Enqueue($"budget:{maxBytes}:{maxEntries}");
+            Accept($"budget:{maxBytes}:{maxEntries}");
 
         public void SetMenuBar(IReadOnlyList<GpuiMenu> menus)
         {
@@ -226,22 +310,24 @@ public sealed class ApplicationIngressTests
                 throw new InvalidOperationException("Injected native rejection.");
         }
 
-        public void OpenWindow(GpuiWindow window, GpuiWindowSnapshot snapshot)
+        public void OpenWindow(Window window, GpuiWindowSnapshot snapshot)
         {
-            Commands.Enqueue($"open:{window.Id}");
+            Accept($"open:{window.Id}");
             OpenedTitle = snapshot.Title;
             Opening?.Invoke(window);
         }
+
+        internal uint Bits;
+
+        public WindowPresentation Presentation(ulong id) => WindowPresentation.FromFlags(Bits);
 
         public void CloseWindow(ulong id) => Commands.Enqueue($"close:{id}");
 
         public void ActivateWindow(ulong id) => Commands.Enqueue($"activate:{id}");
 
-        public void SetWindowTitle(ulong id, string title) =>
-            Commands.Enqueue($"title:{id}:{title}");
+        public void SetWindowTitle(ulong id, string title) => Accept($"title:{id}:{title}");
 
-        public void ResizeWindow(ulong id, float width, float height) =>
-            Commands.Enqueue($"size:{id}");
+        public void ResizeWindow(ulong id, float width, float height) => Accept($"size:{id}");
 
         public void EvictImage(string path) { }
 
@@ -258,7 +344,7 @@ public sealed class ApplicationIngressTests
 
         public void ClearWindowToasts(ulong id) => Commands.Enqueue($"clear-toasts:{id}");
 
-        public void SetTray(GpuiTray? tray) =>
+        public void SetTray(TrayOptions? tray) =>
             Commands.Enqueue(
                 tray is null ? "tray:remove" : $"tray:{tray.Tooltip}:{tray.Items[0].Label}"
             );

@@ -1,21 +1,42 @@
 namespace Gpui.Interop.Internal;
 
-internal enum NativeStatusDomain
-{
-    Snapshot,
-    ResourceCommand,
-    ExtensionCommand,
-    ExtensionSupport,
-    Notification,
-    ArtifactInvalidation,
-    ApplicationCommand,
-    ApplicationMenu,
-}
-
 // Status numbers are local to an entry point. Keep unknown and ambiguous values intact;
 // never infer a resource-command error from a snapshot's overlapping numeric status.
 internal static class NativeStatus
 {
+    internal static GpuiErrorCode Classify(NativeStatusDomain domain, int status)
+    {
+        if (status == -99)
+            return GpuiErrorCode.NativeFailure;
+        // Only classify documented statuses. Numeric ranges overlap across entry points.
+        if (Reason(domain, status) is null)
+            return GpuiErrorCode.Unknown;
+
+        return domain switch
+        {
+            NativeStatusDomain.ApplicationRun => status is -20 or -21
+                ? GpuiErrorCode.InvalidPayload
+                : GpuiErrorCode.NativeFailure,
+            NativeStatusDomain.ApplicationCommand or NativeStatusDomain.ApplicationMenu =>
+                status switch
+                {
+                    -40 or -41 => GpuiErrorCode.TargetUnavailable,
+                    -42 => GpuiErrorCode.NativeFailure,
+                    -43 => GpuiErrorCode.QueueFull,
+                    _ => GpuiErrorCode.InvalidPayload,
+                },
+            NativeStatusDomain.Snapshot => GpuiErrorCode.InvalidPayload,
+            _ => status switch
+            {
+                -30 or -31 or -34 => GpuiErrorCode.TargetUnavailable,
+                -32 => GpuiErrorCode.NativeFailure,
+                -33 => GpuiErrorCode.QueueFull,
+                -53 or -81 or -82 => GpuiErrorCode.Unsupported,
+                _ => GpuiErrorCode.InvalidPayload,
+            },
+        };
+    }
+
     internal static string Describe(NativeStatusDomain domain, int status)
     {
         var reason = status switch
@@ -98,12 +119,22 @@ internal static class NativeStatus
                 -2 => "InvalidArtifactIdentity",
                 _ => null,
             },
+            NativeStatusDomain.ApplicationRun => status switch
+            {
+                -20 => "InvalidApplicationOrCallbackPointer",
+                -21 => "InvalidCallbackTable",
+                -24 => "NoWindowOpened",
+                -40 => "ApplicationRegistrationFailed",
+                -44 => "DuplicateWindow",
+                -45 => "WindowOpenFailed",
+                _ => null,
+            },
             NativeStatusDomain.ApplicationCommand => status switch
             {
                 -60 => "InvalidCommandPointer",
                 -61 => "InvalidApplicationCommandEnvelope",
                 -62 => "InvalidApplicationCommandPayload",
-                -63 => "InvalidTitleUtf8",
+                -63 => "InvalidApplicationCommandUtf8",
                 -64 => "InvalidThemePayload",
                 _ => null,
             },

@@ -1,15 +1,14 @@
 using Gpui;
 
 var dark = args.Contains("--dark", StringComparer.Ordinal);
-var application = new GpuiApplication();
+var application = new Application();
 application.SetTheme(dark ? TaskBoardThemes.Dark : TaskBoardThemes.Light);
 application.OpenWindow(
     TaskBoardShellView.Spec(),
-    new GpuiWindowOptions
+    new WindowOptions
     {
         Title = "TaskBoard — Team Project Tracker",
-        Width = 1240,
-        Height = 780,
+        Size = new(1240, 780),
         TitleBarStyle = OperatingSystem.IsMacOS()
             ? WindowTitleBarStyle.System
             : WindowTitleBarStyle.Custom,

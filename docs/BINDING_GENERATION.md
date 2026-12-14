@@ -2,6 +2,13 @@
 
 The repository has two generators with separate responsibilities.
 
+## Application protocol
+
+The bindings generator reads `bindings/application.json`. It emits `AppCommand.g.cs`,
+`app_command.g.rs`, and the [command reference](APPLICATION_COMMANDS.md). Update the schema
+for IDs, scope, allowed flag masks, envelope versions and byte limits. Update both payload
+codecs and their tests when the contents change. These commands are versioned by the host ABI.
+
 ## Semantic protocol generator
 
 `tools/Gpui.Bindings.Generator` reads `bindings/schema.json` and produces:

@@ -1,0 +1,19 @@
+[
+  {"id":1,"name":"Open","scope":"window","flags":511,"version":1,"min":25,"max":4120},
+  {"id":2,"name":"Close","scope":"window","flags":0,"version":0,"min":0,"max":0},
+  {"id":3,"name":"Activate","scope":"window","flags":0,"version":0,"min":0,"max":0},
+  {"id":4,"name":"SetTitle","scope":"window","flags":0,"version":1,"min":1,"max":4096},
+  {"id":5,"name":"Resize","scope":"window","flags":0,"version":1,"min":8,"max":8},
+  {"id":6,"name":"Minimize","scope":"window","flags":0,"version":0,"min":0,"max":0},
+  {"id":7,"name":"ToggleMaximize","scope":"window","flags":0,"version":0,"min":0,"max":0},
+  {"id":8,"name":"SetTheme","scope":"application","flags":0,"version":1,"min":80,"max":80},
+  {"id":9,"name":"RefreshCode","scope":"application","flags":0,"version":0,"min":0,"max":0},
+  {"id":10,"name":"SetImageBudget","scope":"application","flags":0,"version":1,"min":24,"max":24},
+  {"id":11,"name":"EvictImage","scope":"application","flags":0,"version":1,"min":1,"max":1048576},
+  {"id":12,"name":"ToggleFullscreen","scope":"window","flags":0,"version":0,"min":0,"max":0},
+  {"id":13,"name":"ShowToast","scope":"window","flags":0,"version":1,"min":26,"max":20760},
+  {"id":14,"name":"DismissToast","scope":"window","flags":0,"version":1,"min":1,"max":256},
+  {"id":15,"name":"ClearToasts","scope":"window","flags":0,"version":0,"min":0,"max":0},
+  {"id":20,"name":"SetTray","scope":"application","flags":0,"version":1,"min":38,"max":1048576},
+  {"id":21,"name":"RemoveTray","scope":"application","flags":0,"version":0,"min":0,"max":0}
+]

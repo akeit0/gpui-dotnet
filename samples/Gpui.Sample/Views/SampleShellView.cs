@@ -6,9 +6,9 @@ internal sealed partial class SampleShellView : View
 {
     private SamplePage _page;
 
-    private readonly GpuiApplication Application;
+    private readonly Application Application;
     private GpuiMenu[] MenuBar = [];
-    private readonly GpuiWindow Window;
+    private readonly Window Window;
     private readonly Effect<NoProps> _menus;
 
     public SampleShellView(ViewConstruction construction)
@@ -22,7 +22,7 @@ internal sealed partial class SampleShellView : View
     private void InstallMenus(EffectScope scope, NoProps input)
     {
         MenuBar = CreateMenuBar(scope);
-        Application.SetMenuBar(MenuBar);
+        Application.Menus.Set(MenuBar);
         Invalidate();
     }
 
@@ -31,16 +31,15 @@ internal sealed partial class SampleShellView : View
         var application = Application;
         var window = application.OpenWindow(
             CompanionWindowView.Spec("Opened from the Windows gallery"),
-            new GpuiWindowOptions
+            new WindowOptions
             {
                 Title = "GPUI.NET Components — Opening",
-                Width = 800,
-                Height = 580,
+                Size = new(800, 580),
                 Activate = false,
             }
         );
         window.SetTitle($"GPUI.NET Companion — Window {window.Id}");
-        window.Resize(860, 620);
+        window.Resize(new(860, 620));
         window.Activate();
     }
 
@@ -49,28 +48,26 @@ internal sealed partial class SampleShellView : View
         var application = Application;
         var window = application.OpenWindow(
             CustomTitleBarWindowView.Spec(),
-            new GpuiWindowOptions
+            new WindowOptions
             {
                 Title = "GPUI.NET Custom Title Bar",
-                Width = 820,
-                Height = 560,
+                Size = new(820, 560),
                 TitleBarStyle = WindowTitleBarStyle.Custom,
             }
         );
         window.SetTitle($"GPUI.NET Custom Title Bar — Window {window.Id}");
     }
 
-    private void OpenWindowInState(WindowInitialState state)
+    private void OpenWindowInState(WindowState state)
     {
         Application.OpenWindow(
             CompanionWindowView.Spec(
                 $"Opened {state.ToString().ToLowerInvariant()} from the Windows gallery"
             ),
-            new GpuiWindowOptions
+            new WindowOptions
             {
                 Title = $"GPUI.NET {state}",
-                Width = 800,
-                Height = 580,
+                Size = new(800, 580),
                 InitialState = state,
             }
         );
@@ -80,13 +77,11 @@ internal sealed partial class SampleShellView : View
     {
         Application.OpenWindow(
             CompanionWindowView.Spec("Try resizing this window below 560 × 380."),
-            new GpuiWindowOptions
+            new WindowOptions
             {
                 Title = "GPUI.NET Minimum Size",
-                Width = 760,
-                Height = 520,
-                MinimumWidth = 560,
-                MinimumHeight = 380,
+                Size = new(760, 520),
+                MinimumSize = new(560, 380),
             }
         );
     }
@@ -100,7 +95,7 @@ internal sealed partial class SampleShellView : View
     {
         var application = Application;
         application.SetTheme(
-            application.Theme.Appearance == GpuiThemeAppearance.Dark
+            application.Theme.Appearance == ThemeAppearance.Dark
                 ? SampleThemes.Light
                 : SampleThemes.Dark
         );
@@ -189,7 +184,7 @@ internal sealed partial class SampleShellView : View
                     .Style(SampleStyles.Button(theme)),
                 ui.Button(
                         "toggle-theme",
-                        theme.Appearance == GpuiThemeAppearance.Dark ? "Light theme" : "Dark theme"
+                        theme.Appearance == ThemeAppearance.Dark ? "Light theme" : "Dark theme"
                     )
                     .OnClick(this, (view, _) => view.ToggleTheme())
                     .Style(SampleStyles.Button(theme, SampleButtonVariant.Primary))
@@ -417,15 +412,13 @@ internal sealed partial class SampleShellView : View
                                 ui.Button("open-maximized", "Open maximized")
                                     .OnClick(
                                         this,
-                                        (view, _) =>
-                                            view.OpenWindowInState(WindowInitialState.Maximized)
+                                        (view, _) => view.OpenWindowInState(WindowState.Maximized)
                                     )
                                     .Padding(Px(11)),
                                 ui.Button("open-fullscreen", "Open fullscreen")
                                     .OnClick(
                                         this,
-                                        (view, _) =>
-                                            view.OpenWindowInState(WindowInitialState.Fullscreen)
+                                        (view, _) => view.OpenWindowInState(WindowState.Fullscreen)
                                     )
                                     .Padding(Px(11)),
                                 ui.Button("open-minimum-size", "Open minimum size")

@@ -33,6 +33,10 @@ mod presence;
 mod presentation;
 mod resources;
 mod scrolling;
+#[rustfmt::skip]
+#[path = "app_command.g.rs"]
+mod app_command;
+use app_command::AppCommand;
 #[path = "semantic.g.rs"]
 mod semantic;
 mod shortcuts;
@@ -49,7 +53,7 @@ mod window_toast;
 use std::{mem::size_of, panic::AssertUnwindSafe, ptr};
 
 use abi::{
-    ABI_VERSION, GpuiDotnetApiV3, ManagedCallbacks, NativeApplicationCommand,
+    ABI_VERSION, ManagedCallbacks, NativeApi, NativeApplicationCommand,
     NativeExtensionCommand as NativeExtensionCommandAbi, NativeMenuCommand, NativeMenuRecord,
     NativeResourceCommand, NativeThemePayload, RenderArena,
 };
@@ -64,8 +68,8 @@ use semantic::{
     RESOURCE_FOCUS, RESOURCE_INPUT, RESOURCE_LIST, RESOURCE_SCROLL, RESOURCE_SLIDER, SCHEMA_HASH,
 };
 
-static API_V3: GpuiDotnetApiV3 = GpuiDotnetApiV3 {
-    struct_size: GpuiDotnetApiV3::struct_size(),
+static API: NativeApi = NativeApi {
+    struct_size: NativeApi::struct_size(),
     abi_version: ABI_VERSION,
     schema_hash: SCHEMA_HASH,
     validate_render: Some(validate_render),
@@ -77,13 +81,25 @@ static API_V3: GpuiDotnetApiV3 = GpuiDotnetApiV3 {
     supports_extension: Some(supports_extension),
     dispatch_extension_command: Some(dispatch_extension_command),
     invalidate_artifacts: Some(invalidate_artifacts),
+    window_presentation: Some(window_presentation),
+    capabilities: if cfg!(windows) {
+        3
+    } else if cfg!(target_os = "macos") {
+        4
+    } else {
+        0
+    },
 };
 
-pub fn api(requested_version: u32) -> *const GpuiDotnetApiV3 {
+unsafe extern "C" fn window_presentation(id: u64) -> u32 {
+    std::panic::catch_unwind(|| app_host::presentation(id)).unwrap_or(0)
+}
+
+pub fn api(requested_version: u32) -> *const NativeApi {
     if requested_version != ABI_VERSION {
         return ptr::null();
     }
-    &API_V3
+    &API
 }
 
 unsafe extern "C" fn dispatch_extension_command(
@@ -410,236 +426,107 @@ unsafe fn dispatch_application_command_inner(
     application_id: u64,
     command: *const NativeApplicationCommand,
 ) -> i32 {
-    let Some(command) = (unsafe { crate::pointer::as_ref(command) }) else {
-        return -60;
-    };
-    let is_theme = command.command == 8;
-    let is_managed_code_update = command.command == 9;
-    let is_image_budget = command.command == crate::abi::IMAGE_CACHE_BUDGET_COMMAND;
-    let is_evict_image = command.command == crate::abi::IMAGE_EVICT_COMMAND;
-    let is_tray = command.command == crate::tray::INSTALL_COMMAND
-        || command.command == crate::tray::REMOVE_COMMAND;
-    let is_application_scoped =
-        is_theme || is_managed_code_update || is_image_budget || is_evict_image || is_tray;
-    if application_id == 0
-        || (!is_application_scoped && command.window_id == 0)
-        || command.reserved != 0
-        || command.reserved2 != 0
-        || command.title_length < 0
-        || (command.title_length != 0 && command.title.is_null())
-    {
-        return -61;
+    match unsafe { decode_application_command(application_id, command) } {
+        Ok(message) => app_host::dispatch_application_command(application_id, message),
+        Err(status) => status,
     }
+}
 
-    let no_title = command.title_length == 0;
-    let no_position = command.left == 0.0 && command.top == 0.0;
-    let no_size = command.width == 0.0 && command.height == 0.0;
-    if is_theme {
-        let payload_valid = command.window_id == 0
-            && command.flags == 0
-            && no_position
-            && no_size
-            && command.title_length == size_of::<NativeThemePayload>() as i32;
-        if !payload_valid {
-            return -62;
-        }
-        let payload = unsafe { command.title.cast::<NativeThemePayload>().read_unaligned() };
-        let Some(theme) = theme::NativeTheme::from_payload(payload) else {
-            return -64;
-        };
-        return app_host::dispatch_application_command(
-            application_id,
-            app_host::ApplicationCommand::SetTheme(theme),
-        );
+unsafe fn decode_application_command(
+    application_id: u64,
+    command: *const NativeApplicationCommand,
+) -> Result<app_host::ApplicationCommand, i32> {
+    let Some(command) = (unsafe { pointer::as_ref(command) }) else {
+        return Err(-60);
+    };
+    if application_id == 0
+        || command.reserved != 0
+        || command.payload_length < 0
+        || !pointer::valid(command.payload, command.payload_length as usize)
+    {
+        return Err(-61);
     }
-    if is_managed_code_update {
-        let payload_valid =
-            command.window_id == 0 && command.flags == 0 && no_title && no_position && no_size;
-        if !payload_valid {
-            return -62;
-        }
-        return app_host::dispatch_application_command(
-            application_id,
-            app_host::ApplicationCommand::ManagedCodeUpdated,
-        );
+    let id = command.window_id;
+    let flags = command.flags;
+    let kind = AppCommand::decode(
+        command.command,
+        id,
+        flags,
+        command.payload_version,
+        command.payload_length,
+    )?;
+    let tray_command = matches!(kind, AppCommand::SetTray | AppCommand::RemoveTray);
+    if tray_command != (command.generation != 0)
+        || (!cfg!(windows) && (tray_command || flags & 0xc0 != 0))
+    {
+        return Err(-62);
     }
-    if is_image_budget {
-        let Ok((max_bytes, max_entries)) = crate::abi::parse_image_cache_budget(command) else {
-            return -62;
-        };
-        return app_host::dispatch_application_command(
-            application_id,
-            app_host::ApplicationCommand::SetImageCacheBudget {
+    // Scope, length and version are validated before borrowing. No encoded
+    // memory escapes this call into the asynchronous application queue.
+    let bytes = unsafe { pointer::slice(command.payload, command.payload_length as usize) };
+    let text = || -> Result<String, i32> {
+        let value = std::str::from_utf8(bytes).map_err(|_| -63)?;
+        if value.contains('\0') || value.trim().is_empty() {
+            return Err(-62);
+        }
+        Ok(value.to_owned())
+    };
+    use app_host::ApplicationCommand as Message;
+    let message = match kind {
+        AppCommand::Open => window_open::parse(id, flags, bytes)?,
+        AppCommand::Close => Message::Close(id),
+        AppCommand::Activate => Message::Activate(id),
+        AppCommand::Minimize => Message::Minimize(id),
+        AppCommand::ToggleMaximize => Message::ToggleMaximize(id),
+        AppCommand::ToggleFullscreen => Message::ToggleFullscreen(id),
+        AppCommand::SetTitle => Message::SetTitle {
+            window_id: id,
+            title: text()?,
+        },
+        AppCommand::Resize => {
+            let (width, height) = window_open::size(bytes)?;
+            Message::Resize {
+                window_id: id,
+                width,
+                height,
+            }
+        }
+        AppCommand::RefreshCode => Message::ManagedCodeUpdated,
+        AppCommand::SetTheme => {
+            if bytes.len() != size_of::<NativeThemePayload>() {
+                return Err(-62);
+            }
+            // NativeThemePayload is a repr(C) sequence of u32s with no invalid bit patterns.
+            let palette = unsafe { bytes.as_ptr().cast::<NativeThemePayload>().read_unaligned() };
+            Message::SetTheme(theme::NativeTheme::from_payload(palette).ok_or(-64)?)
+        }
+        AppCommand::SetImageBudget => {
+            let (max_bytes, max_entries) = abi::parse_image_cache_budget(bytes)?;
+            Message::SetImageCacheBudget {
                 max_bytes,
                 max_entries,
-            },
-        );
-    }
-    if command.command == window_toast::POST_COMMAND {
-        let toast = match window_toast::parse_post(command) {
-            Ok(toast) => toast,
-            Err(status) => return status,
-        };
-        return app_host::dispatch_application_command(
-            application_id,
-            app_host::ApplicationCommand::ShowToast {
-                window_id: command.window_id,
-                toast,
-            },
-        );
-    }
-
-    if !cfg!(windows)
-        && (is_tray
-            || (matches!(command.command, 1 | window_open::COMMAND) && command.flags & 0xc0 != 0))
-    {
-        return -62;
-    }
-    if command.command == crate::tray::INSTALL_COMMAND {
-        let payload_valid = command.window_id == 0
-            && command.flags == 0
-            && no_position
-            && no_size
-            && (1..=tray::MAX_BYTES).contains(&(command.title_length as usize))
-            && pointer::valid(command.title, command.title_length as usize);
-        if !payload_valid {
-            return -62;
-        }
-        let bytes = unsafe { pointer::slice(command.title, command.title_length as usize) };
-        let descriptor = match tray::parse(bytes) {
-            Ok(descriptor) => descriptor,
-            Err(status) => return status,
-        };
-        return app_host::dispatch_application_command(
-            application_id,
-            app_host::ApplicationCommand::InstallTray(descriptor),
-        );
-    }
-
-    if command.command == crate::tray::REMOVE_COMMAND {
-        let payload_valid =
-            command.window_id == 0 && command.flags == 0 && no_title && no_position && no_size;
-        if !payload_valid {
-            return -62;
-        }
-        return app_host::dispatch_application_command(
-            application_id,
-            app_host::ApplicationCommand::RemoveTray,
-        );
-    }
-
-    let title_bar_style = (command.flags >> 2) & 0b11;
-    let initial_state = (command.flags >> 4) & 0b11;
-    let start_hidden = command.flags & (1 << 6) != 0;
-    let close_to_tray = command.flags & (1 << 7) != 0;
-    let fixed_size = command.flags & (1 << 8) != 0;
-    let size_valid = command.width.is_finite()
-        && command.height.is_finite()
-        && command.width > 0.0
-        && command.height > 0.0;
-    let payload_valid = match command.command {
-        1 | window_open::COMMAND => {
-            command.flags & !0x1ff == 0
-                && !(fixed_size && command.command == window_open::COMMAND)
-                && title_bar_style <= 2
-                && initial_state <= 2
-                && !no_title
-                && size_valid
-                && if command.flags & 1 != 0 {
-                    command.left.is_finite() && command.top.is_finite()
-                } else {
-                    no_position
-                }
-        }
-        2 | 3 | 6 | 7 | 12 | window_toast::CLEAR_COMMAND => {
-            command.flags == 0 && no_title && no_position && no_size
-        }
-        4 => command.flags == 0 && !no_title && no_position && no_size,
-        window_toast::DISMISS_COMMAND => command.flags == 0 && !no_title && no_position && no_size,
-        5 => command.flags == 0 && no_title && no_position && size_valid,
-        11 => command.flags == 0 && command.window_id == 0 && !no_title && no_position && no_size,
-        _ => false,
-    };
-    if !payload_valid {
-        return -62;
-    }
-
-    let (title, minimum_size) = if command.command == window_open::COMMAND {
-        let payload = match window_open::parse(command) {
-            Ok(payload) => payload,
-            Err(status) => return status,
-        };
-        (
-            Some(payload.title),
-            Some((payload.minimum_width, payload.minimum_height)),
-        )
-    } else if no_title {
-        (None, None)
-    } else {
-        let bytes = unsafe { crate::pointer::slice(command.title, command.title_length as usize) };
-        let Ok(title) = std::str::from_utf8(bytes) else {
-            return -63;
-        };
-        (Some(title.to_owned()), None)
-    };
-
-    let message = match command.command {
-        1 | window_open::COMMAND => app_host::ApplicationCommand::Open {
-            window_id: command.window_id,
-            title: title.expect("validated open title"),
-            left: (command.flags & 1 != 0).then_some(command.left),
-            top: (command.flags & 1 != 0).then_some(command.top),
-            width: command.width,
-            height: command.height,
-            activate: command.flags & 2 != 0,
-            start_hidden,
-            close_to_tray,
-            fixed_size,
-            title_bar_style: match title_bar_style {
-                0 => app_host::WindowTitleBarStyle::System,
-                1 => app_host::WindowTitleBarStyle::Custom,
-                2 => app_host::WindowTitleBarStyle::Hidden,
-                _ => unreachable!("title-bar style was validated"),
-            },
-            initial_state: match initial_state {
-                0 => app_host::WindowInitialState::Normal,
-                1 => app_host::WindowInitialState::Maximized,
-                2 => app_host::WindowInitialState::Fullscreen,
-                _ => unreachable!("initial state was validated"),
-            },
-            minimum_size,
-        },
-        2 => app_host::ApplicationCommand::Close(command.window_id),
-        3 => app_host::ApplicationCommand::Activate(command.window_id),
-        6 => app_host::ApplicationCommand::Minimize(command.window_id),
-        7 => app_host::ApplicationCommand::ToggleMaximize(command.window_id),
-        12 => app_host::ApplicationCommand::ToggleFullscreen(command.window_id),
-        window_toast::DISMISS_COMMAND => {
-            let id = title.expect("validated dismiss ID");
-            if !window_toast::valid_dismiss_id(&id) {
-                return -62;
-            }
-            app_host::ApplicationCommand::DismissToast {
-                window_id: command.window_id,
-                id,
             }
         }
-        window_toast::CLEAR_COMMAND => app_host::ApplicationCommand::ClearToasts(command.window_id),
-        4 => app_host::ApplicationCommand::SetTitle {
-            window_id: command.window_id,
-            title: title.expect("validated title update"),
+        AppCommand::EvictImage => Message::EvictImage { path: text()? },
+        AppCommand::ShowToast => Message::ShowToast {
+            window_id: id,
+            toast: window_toast::parse_post(bytes)?,
         },
-        5 => app_host::ApplicationCommand::Resize {
-            window_id: command.window_id,
-            width: command.width,
-            height: command.height,
-        },
-        11 => app_host::ApplicationCommand::EvictImage {
-            path: title.expect("validated evict path"),
-        },
-        _ => unreachable!("command kind was validated"),
+        AppCommand::DismissToast => {
+            let toast_id = text()?;
+            if !window_toast::valid_dismiss_id(&toast_id) {
+                return Err(-62);
+            }
+            Message::DismissToast {
+                window_id: id,
+                id: toast_id,
+            }
+        }
+        AppCommand::ClearToasts => Message::ClearToasts(id),
+        AppCommand::SetTray => Message::InstallTray(tray::parse(bytes)?, command.generation),
+        AppCommand::RemoveTray => Message::RemoveTray(command.generation),
     };
-    app_host::dispatch_application_command(application_id, message)
+    Ok(message)
 }
 
 unsafe extern "C" fn dispatch_application_menu(
@@ -879,161 +766,102 @@ mod tests {
     }
     use super::*;
 
-    fn empty_application_command(command: u16) -> NativeApplicationCommand {
+    fn packet(kind: AppCommand, window_id: u64, bytes: &[u8]) -> NativeApplicationCommand {
         NativeApplicationCommand {
-            window_id: 0,
-            command,
+            window_id,
+            generation: 0,
+            payload: bytes.as_ptr(),
+            payload_length: bytes.len() as i32,
+            command: kind as u16,
             flags: 0,
+            payload_version: if bytes.is_empty() { 0 } else { 1 },
             reserved: 0,
-            title: std::ptr::null(),
-            title_length: 0,
-            reserved2: 0,
-            left: 0.0,
-            top: 0.0,
-            width: 0.0,
-            height: 0.0,
         }
     }
 
     #[test]
-    fn managed_code_update_is_an_empty_application_scoped_command() {
-        let mut command = empty_application_command(9);
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-            -40
-        );
-
-        command.window_id = 1;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-            -62
-        );
-        command.window_id = 0;
-        command.flags = 1;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-            -62
-        );
+    fn protocol_rejects_retired_and_unknown_commands() {
+        for id in [0, 16, 17, 18, 19, u16::MAX] {
+            assert_eq!(AppCommand::decode(id, 1, 0, 0, 0), Err(-62));
+        }
     }
 
     #[test]
-    fn toggle_fullscreen_requires_an_empty_window_command() {
-        let mut command = empty_application_command(12);
-        command.window_id = 1;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-            -40
-        );
-
-        command.flags = 1;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-            -62
-        );
-        command.flags = 0;
-        command.width = 1.0;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-            -62
-        );
+    fn abi_13_payload_limits_are_inclusive() {
+        for (kind, id, min, max) in [
+            (AppCommand::Open, 1, 25, 4120),
+            (AppCommand::Resize, 1, 8, 8),
+            (AppCommand::SetTheme, 0, 80, 80),
+            (AppCommand::SetTitle, 1, 1, 4096),
+            (AppCommand::ShowToast, 1, 26, 20760),
+            (AppCommand::DismissToast, 1, 1, 256),
+            (AppCommand::SetImageBudget, 0, 24, 24),
+            (AppCommand::EvictImage, 0, 1, 1048576),
+            (AppCommand::SetTray, 0, 38, 1048576),
+        ] {
+            let decode = |length| AppCommand::decode(kind as u16, id, 0, 1, length);
+            assert_eq!(decode(min), Ok(kind));
+            assert_eq!(decode(max), Ok(kind));
+            assert_eq!(decode(min - 1), Err(-62));
+            assert_eq!(decode(max + 1), Err(-62));
+        }
     }
 
     #[test]
-    fn tray_commands_validate_scope_and_platform_before_dispatch() {
-        let mut command = empty_application_command(tray::REMOVE_COMMAND);
-        command.window_id = 0;
-        let dispatch = |c: &NativeApplicationCommand| unsafe {
+    fn command_scope_shape_and_version_checked_before_delivery() {
+        let send = |c: &NativeApplicationCommand| unsafe {
             dispatch_application_command_inner(u64::MAX - 1, c)
         };
-        let expected = if cfg!(windows) { -40 } else { -62 };
-        assert_eq!(dispatch(&command), expected);
-        command.window_id = 7;
-        assert_eq!(dispatch(&command), -62);
-        command.window_id = 0;
-        command.command = tray::INSTALL_COMMAND;
-        assert_eq!(dispatch(&command), -62);
-        command.title = b"x".as_ptr();
-        command.title_length = (tray::MAX_BYTES + 1) as i32;
-        assert_eq!(dispatch(&command), -62);
+        for (kind, id) in [
+            (AppCommand::RefreshCode, 0),
+            (AppCommand::ToggleFullscreen, 1),
+            (AppCommand::ClearToasts, 1),
+        ] {
+            let mut cmd = packet(kind, id, &[]);
+            assert_eq!(send(&cmd), -40);
+            cmd.flags = 1;
+            assert_eq!(send(&cmd), -62);
+            cmd.flags = 0;
+            cmd.window_id = 1 - id;
+            assert!(matches!(send(&cmd), -61 | -62));
+        }
+        let mut cmd = packet(AppCommand::DismissToast, 1, b"save");
+        assert_eq!(send(&cmd), -40);
+        cmd.payload_version = 2;
+        assert_eq!(send(&cmd), -62);
+        cmd.payload_version = 1;
+        cmd.payload_length = 0;
+        assert_eq!(send(&cmd), -62);
+        let mut cmd = packet(AppCommand::RemoveTray, 0, &[]);
+        assert_eq!(send(&cmd), -62);
+        cmd.generation = 1;
+        assert_eq!(send(&cmd), if cfg!(windows) { -40 } else { -62 });
+        cmd.command = AppCommand::SetTray as u16;
+        cmd.payload_version = 1;
+        assert_eq!(send(&cmd), -62);
+        cmd.payload_length = (tray::MAX_BYTES + 1) as i32;
+        assert_eq!(send(&cmd), -62);
     }
 
     #[test]
-    fn open_accepts_initial_native_window_states() {
-        let title = b"window";
-        let mut command = empty_application_command(1);
-        command.window_id = 1;
-        command.title = title.as_ptr();
-        command.title_length = title.len() as i32;
-        command.width = 800.0;
-        command.height = 600.0;
-        for flags in [0, 1 << 4, 2 << 4, 1 << 8] {
-            command.flags = flags;
-            assert_eq!(
-                unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-                -40
-            );
-        }
-        for flags in [3 << 4, 1 << 9] {
-            command.flags = flags;
-            assert_eq!(
-                unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-                -62
-            );
-        }
-    }
-
-    #[test]
-    fn open_with_minimum_validates_before_application_dispatch() {
-        let mut payload = Vec::new();
-        for field in [1u32, 480f32.to_bits(), 320f32.to_bits(), 5, 0] {
-            payload.extend_from_slice(&field.to_le_bytes());
-        }
+    fn open_validates_flags_before_delivery() {
+        let mut payload: Vec<_> = [800f32, 600., 0., 0., 0., 0.]
+            .into_iter()
+            .flat_map(f32::to_le_bytes)
+            .collect();
         payload.extend_from_slice(b"Title");
-        let mut command = empty_application_command(window_open::COMMAND);
-        command.window_id = 1;
-        command.title = payload.as_ptr();
-        command.title_length = payload.len() as i32;
-        command.width = 800.0;
-        command.height = 600.0;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-            -40
-        );
-        command.flags = 1 << 8;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &command) },
-            -62
-        );
-    }
-
-    #[test]
-    fn dismiss_and_clear_toasts_validate_window_payloads() {
-        let mut clear = empty_application_command(window_toast::CLEAR_COMMAND);
-        clear.window_id = 1;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &clear) },
-            -40
-        );
-        clear.flags = 1;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &clear) },
-            -62
-        );
-
-        let id = b"save";
-        let mut dismiss = empty_application_command(window_toast::DISMISS_COMMAND);
-        dismiss.window_id = 1;
-        dismiss.title = id.as_ptr();
-        dismiss.title_length = id.len() as i32;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &dismiss) },
-            -40
-        );
-        dismiss.title_length = 0;
-        assert_eq!(
-            unsafe { dispatch_application_command_inner(u64::MAX - 1, &dismiss) },
-            -62
-        );
+        let mut c = packet(AppCommand::Open, 1, &payload);
+        for flags in [0, 16, 32, 256, 48, 512] {
+            c.flags = flags;
+            assert_eq!(
+                unsafe { dispatch_application_command_inner(u64::MAX - 1, &c) },
+                if flags == 48 || flags == 512 {
+                    -62
+                } else {
+                    -40
+                }
+            );
+        }
     }
 
     #[test]

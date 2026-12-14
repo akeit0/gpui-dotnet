@@ -237,7 +237,8 @@ public readonly struct EditorController
 
     internal EditorController(NativeExtensionController native) => _native = native;
 
-    public bool IsBound => _native.IsBound;
+    public bool IsDefault => _native.IsDefault;
+    public bool IsAttached => _native.IsAttached;
 
     /// <summary>
     /// Supplies the document once, independently from render snapshots. This command may be sent
@@ -255,6 +256,8 @@ public readonly struct EditorController
 
     /// <summary>Moves native keyboard focus to this editor.</summary>
     public void Focus() => _native.Dispatch(EditorSchema.Editor.CommandFocus);
+
+    public bool TryFocus() => _native.TryDispatch(EditorSchema.Editor.CommandFocus);
 
     /// <summary>Sets the selection using UTF-8 byte offsets against a known document revision.</summary>
     public void SetSelection(ulong expectedRevision, ulong start, ulong end)

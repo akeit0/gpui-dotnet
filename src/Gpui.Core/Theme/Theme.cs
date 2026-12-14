@@ -2,15 +2,15 @@ using System.Text.Json;
 
 namespace Gpui;
 
-/// <summary>Controls the light or dark defaults used by a <see cref="GpuiTheme"/>.</summary>
-public enum GpuiThemeAppearance
+/// <summary>Controls the light or dark defaults used by a <see cref="Theme"/>.</summary>
+public enum ThemeAppearance
 {
     Light,
     Dark,
 }
 
 /// <summary>Shared font-size tokens for application and component typography.</summary>
-public sealed class GpuiThemeTypography
+public sealed class ThemeTypography
 {
     public float Display { get; init; } = 28;
     public float Large { get; init; } = 24;
@@ -24,9 +24,9 @@ public sealed class GpuiThemeTypography
     public float Button { get; init; } = 12;
     public float TitleBar { get; init; } = 13;
 
-    internal static GpuiThemeTypography CreateDefault(GpuiThemeAppearance appearance) =>
-        appearance == GpuiThemeAppearance.Dark
-            ? new GpuiThemeTypography
+    internal static ThemeTypography CreateDefault(ThemeAppearance appearance) =>
+        appearance == ThemeAppearance.Dark
+            ? new ThemeTypography
             {
                 Display = 28,
                 Large = 24,
@@ -40,12 +40,12 @@ public sealed class GpuiThemeTypography
                 Button = 12,
                 TitleBar = 13,
             }
-            : new GpuiThemeTypography();
+            : new ThemeTypography();
 
-    internal static GpuiThemeTypography FromJson(JsonElement source, GpuiThemeAppearance appearance)
+    internal static ThemeTypography FromJson(JsonElement source, ThemeAppearance appearance)
     {
         var defaults = CreateDefault(appearance);
-        return new GpuiThemeTypography
+        return new ThemeTypography
         {
             Display = ReadSize(source, defaults.Display, "display"),
             Large = ReadSize(source, defaults.Large, "large"),
@@ -122,7 +122,7 @@ public sealed class GpuiThemeTypography
 /// Semantic colors shared by GPUI.NET components. The names follow the core color vocabulary
 /// used by GPUI Component and Zed, including dotted aliases accepted by JSON theme files.
 /// </summary>
-public sealed class GpuiThemeColors
+public sealed class ThemeColors
 {
     public Color Border { get; init; } = Colors.Hex("#CBD5E1");
     public Color BorderVariant { get; init; } = Colors.Hex("#E2E8F0");
@@ -190,9 +190,9 @@ public sealed class GpuiThemeColors
     public Color InfoBackground { get; init; } = Colors.Hex("#DBEAFE");
     public Color LinkTextHover { get; init; } = Colors.Hex("#4338CA");
 
-    internal static GpuiThemeColors CreateDefault(GpuiThemeAppearance appearance) =>
-        appearance == GpuiThemeAppearance.Dark
-            ? new GpuiThemeColors
+    internal static ThemeColors CreateDefault(ThemeAppearance appearance) =>
+        appearance == ThemeAppearance.Dark
+            ? new ThemeColors
             {
                 Border = Colors.Hex("#475569"),
                 BorderVariant = Colors.Hex("#334155"),
@@ -250,12 +250,12 @@ public sealed class GpuiThemeColors
                 InfoBackground = Colors.Hex("#1E3A8A"),
                 LinkTextHover = Colors.Hex("#A5B4FC"),
             }
-            : new GpuiThemeColors();
+            : new ThemeColors();
 
-    internal static GpuiThemeColors FromJson(JsonElement source, GpuiThemeAppearance appearance)
+    internal static ThemeColors FromJson(JsonElement source, ThemeAppearance appearance)
     {
         var defaults = CreateDefault(appearance);
-        return new GpuiThemeColors
+        return new ThemeColors
         {
             Border = ReadColor(source, defaults.Border, "border"),
             BorderVariant = ReadColor(source, defaults.BorderVariant, "border.variant"),
@@ -462,16 +462,16 @@ public sealed class GpuiThemeColors
 /// <summary>
 /// An immutable semantic theme that can be configured in C# or loaded from JSON.
 /// </summary>
-public sealed class GpuiTheme
+public sealed class Theme
 {
     /// <summary>Default light theme used by element-only render contexts.</summary>
-    public static GpuiTheme Default { get; } = CreateDefault(GpuiThemeAppearance.Light);
+    public static Theme Default { get; } = CreateDefault(ThemeAppearance.Light);
 
-    public GpuiTheme(
+    public Theme(
         string name,
-        GpuiThemeColors colors,
-        GpuiThemeAppearance appearance = GpuiThemeAppearance.Light,
-        GpuiThemeTypography? typography = null
+        ThemeColors colors,
+        ThemeAppearance appearance = ThemeAppearance.Light,
+        ThemeTypography? typography = null
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -484,18 +484,18 @@ public sealed class GpuiTheme
         Name = name;
         Appearance = appearance;
         Colors = colors;
-        Typography = typography ?? GpuiThemeTypography.CreateDefault(appearance);
+        Typography = typography ?? ThemeTypography.CreateDefault(appearance);
     }
 
     public string Name { get; }
-    public GpuiThemeAppearance Appearance { get; }
-    public GpuiThemeColors Colors { get; }
-    public GpuiThemeTypography Typography { get; }
+    public ThemeAppearance Appearance { get; }
+    public ThemeColors Colors { get; }
+    public ThemeTypography Typography { get; }
 
-    public static GpuiTheme CreateDefault(GpuiThemeAppearance appearance, string? name = null) =>
+    public static Theme CreateDefault(ThemeAppearance appearance, string? name = null) =>
         new(
-            name ?? (appearance == GpuiThemeAppearance.Dark ? "Default Dark" : "Default Light"),
-            GpuiThemeColors.CreateDefault(appearance),
+            name ?? (appearance == ThemeAppearance.Dark ? "Default Dark" : "Default Light"),
+            ThemeColors.CreateDefault(appearance),
             appearance
         );
 
@@ -503,7 +503,7 @@ public sealed class GpuiTheme
     /// Loads a theme object, a <c>colors</c> settings object, or a Zed-style theme family.
     /// For a family, the first theme is selected unless <paramref name="themeName"/> is set.
     /// </summary>
-    public static GpuiTheme FromJson(string json, string? themeName = null)
+    public static Theme FromJson(string json, string? themeName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
         using var document = JsonDocument.Parse(json);
@@ -515,15 +515,14 @@ public sealed class GpuiTheme
 
         var selected = SelectTheme(root, themeName);
         var name = ReadString(selected, "name") ?? ReadString(root, "name") ?? "JSON Theme";
-        var appearance =
-            ReadAppearance(selected) ?? ReadAppearance(root) ?? GpuiThemeAppearance.Light;
-        var colors = GpuiThemeColors.FromJson(FindColors(selected), appearance);
-        var typography = GpuiThemeTypography.FromJson(FindTypography(selected), appearance);
-        return new GpuiTheme(name, colors, appearance, typography);
+        var appearance = ReadAppearance(selected) ?? ReadAppearance(root) ?? ThemeAppearance.Light;
+        var colors = ThemeColors.FromJson(FindColors(selected), appearance);
+        var typography = ThemeTypography.FromJson(FindTypography(selected), appearance);
+        return new Theme(name, colors, appearance, typography);
     }
 
     /// <summary>Loads a theme JSON file. Zed-style theme families may be selected by name.</summary>
-    public static GpuiTheme LoadJson(string path, string? themeName = null)
+    public static Theme LoadJson(string path, string? themeName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return FromJson(File.ReadAllText(path), themeName);
@@ -627,14 +626,14 @@ public sealed class GpuiTheme
             ? value.GetString()
             : null;
 
-    private static GpuiThemeAppearance? ReadAppearance(JsonElement source)
+    private static ThemeAppearance? ReadAppearance(JsonElement source)
     {
         var value = ReadString(source, "appearance");
         if (value is null)
         {
             return null;
         }
-        if (Enum.TryParse<GpuiThemeAppearance>(value, true, out var appearance))
+        if (Enum.TryParse<ThemeAppearance>(value, true, out var appearance))
         {
             return appearance;
         }

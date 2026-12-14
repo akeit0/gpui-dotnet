@@ -10,7 +10,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [InlineData(true)]
     public void TableSampleItemContextMenuActionsUseItemIdentity(bool select)
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = TableView.Spec();
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(

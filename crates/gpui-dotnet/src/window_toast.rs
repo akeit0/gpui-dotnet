@@ -6,11 +6,8 @@ use gpui::{
 };
 use gpui_base::{Toast, ToastManager, ToastMotion, ToastOptions, ToastStack, ToastStackState};
 
-use crate::{abi::NativeApplicationCommand, app_host::ManagedView, theme::NativeTheme};
+use crate::{app_host::ManagedView, theme::NativeTheme};
 
-pub(crate) const POST_COMMAND: u16 = 13;
-pub(crate) const DISMISS_COMMAND: u16 = 14;
-pub(crate) const CLEAR_COMMAND: u16 = 15;
 const PAYLOAD_VERSION: u32 = 1;
 const HEADER_SIZE: usize = 24;
 const MAX_ID: usize = 256;
@@ -29,20 +26,10 @@ pub(crate) struct WindowToast {
     pub(crate) timeout: Option<Duration>,
 }
 
-pub(crate) fn parse_post(command: &NativeApplicationCommand) -> Result<WindowToast, i32> {
-    if command.command != POST_COMMAND
-        || command.flags != 0
-        || command.left != 0.0
-        || command.top != 0.0
-        || command.width != 0.0
-        || command.height != 0.0
-        || command.title_length < HEADER_SIZE as i32
-        || command.title_length as usize > MAX_PAYLOAD
-        || command.title.is_null()
-    {
+pub(crate) fn parse_post(bytes: &[u8]) -> Result<WindowToast, i32> {
+    if !(HEADER_SIZE..=MAX_PAYLOAD).contains(&bytes.len()) {
         return Err(-62);
     }
-    let bytes = unsafe { crate::pointer::slice(command.title, command.title_length as usize) };
     let field = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
     let version = field(0);
     let timeout_ms = field(4);
@@ -182,22 +169,6 @@ impl WindowToastHost {
 mod tests {
     use super::*;
 
-    fn command(payload: &[u8]) -> NativeApplicationCommand {
-        NativeApplicationCommand {
-            window_id: 1,
-            command: POST_COMMAND,
-            flags: 0,
-            reserved: 0,
-            title: payload.as_ptr(),
-            title_length: payload.len() as i32,
-            reserved2: 0,
-            left: 0.0,
-            top: 0.0,
-            width: 0.0,
-            height: 0.0,
-        }
-    }
-
     fn payload() -> Vec<u8> {
         let mut bytes = Vec::new();
         for value in [1u32, 5000, 2, 5, 4, 0] {
@@ -210,7 +181,7 @@ mod tests {
     #[test]
     fn payload_parses_bounded_utf8_and_timeout() {
         let payload = payload();
-        let toast = parse_post(&command(&payload)).unwrap();
+        let toast = parse_post(&payload).unwrap();
         assert_eq!(toast.id.as_ref(), "id");
         assert_eq!(toast.title.as_ref(), "title");
         assert_eq!(toast.description.as_deref(), Some("body"));
@@ -221,13 +192,13 @@ mod tests {
     fn payload_rejects_truncation_reserved_and_invalid_utf8() {
         let mut payload = payload();
         payload.pop();
-        assert!(parse_post(&command(&payload)).is_err());
+        assert!(parse_post(&payload).is_err());
         payload.push(b'y');
         payload[20] = 1;
-        assert!(parse_post(&command(&payload)).is_err());
+        assert!(parse_post(&payload).is_err());
         payload[20] = 0;
         payload[24] = 0xff;
-        assert_eq!(parse_post(&command(&payload)).err(), Some(-63));
+        assert_eq!(parse_post(&payload).err(), Some(-63));
     }
 
     #[test]

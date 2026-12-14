@@ -17,7 +17,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     )
     {
         var store = new Travel.TravelStore();
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Travel.ProfileView.Spec(new(store));
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -70,7 +70,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     public void ProfileSameFieldExternalEditOrResetWinsOverDraftAtSave(bool reset)
     {
         var store = new Travel.TravelStore();
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Travel.ProfileView.Spec(new(store));
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -101,7 +101,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     public void ProfileExternalGoalChangeCommandsOnlyTheSlider()
     {
         var store = new Travel.TravelStore();
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Travel.ProfileView.Spec(new(store));
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -127,7 +127,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     public void ExploreSameCountFilterChangesProjectionButLikesPreserveIt()
     {
         var store = new Travel.TravelStore();
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Travel.ExploreView.Spec(new(store));
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -230,7 +230,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     {
         var store = new Travel.TravelStore();
         var bio = store.ProfileBio;
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Travel.ProfileView.Spec(new(store));
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -269,7 +269,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     {
         var store = new Board.TaskStore();
         var task = store.Tasks[0];
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Board.TaskDetailView.Spec(new(store, task.Id));
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(
@@ -304,7 +304,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     {
         var store = new Board.TaskStore();
         var task = store.Tasks[0];
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Board.TaskDetailView.Spec(new(store, task.Id));
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(

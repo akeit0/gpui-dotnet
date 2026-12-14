@@ -9,32 +9,32 @@ public sealed class ApplicationModelTests
     [Fact]
     public void UsesExpectedProtocolVersions()
     {
-        Assert.Equal(12u, NativeConstants.AbiVersion);
+        Assert.Equal(13u, NativeConstants.AbiVersion);
         Assert.Equal(1u, SemanticRegistry.SchemaVersion);
     }
 
     [Fact]
     public void FinalPlacementSurvivesWindowClose()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var window = application.OpenWindow(ProbeView.Spec());
         Assert.Null(window.FinalPlacement);
         Assert.True(
             application.NativeWindowPlacement(
                 window.Id,
-                new GpuiWindowPlacement(40, 50, 800, 600, WindowInitialState.Maximized)
+                new WindowPlacement(new(40, 50), new(800, 600), WindowState.Maximized)
             )
         );
         application.NativeWindowClosed(window.Id);
         Assert.True(window.IsClosed);
         Assert.Equal(
-            new GpuiWindowPlacement(40, 50, 800, 600, WindowInitialState.Maximized),
+            new WindowPlacement(new(40, 50), new(800, 600), WindowState.Maximized),
             window.FinalPlacement
         );
         Assert.False(
             application.NativeWindowPlacement(
                 window.Id,
-                new GpuiWindowPlacement(0, 0, 1, 1, WindowInitialState.Normal)
+                new WindowPlacement(new(0, 0), new(1, 1), WindowState.Normal)
             )
         );
     }
@@ -42,7 +42,7 @@ public sealed class ApplicationModelTests
     [Fact]
     public void NativeWindowLifecycleNotificationsFollowCreationAndTeardown()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var window = application.OpenWindow(ProbeView.Spec());
         var events = new List<string>();
         window.Opened += opened =>
@@ -55,7 +55,7 @@ public sealed class ApplicationModelTests
         {
             Assert.True(closed.IsClosed);
             Assert.Equal(
-                new GpuiWindowPlacement(20, 30, 800, 600, WindowInitialState.Normal),
+                new WindowPlacement(new(20, 30), new(800, 600), WindowState.Normal),
                 closed.FinalPlacement
             );
             events.Add("window-closed");
@@ -69,7 +69,7 @@ public sealed class ApplicationModelTests
         Assert.True(
             application.NativeWindowPlacement(
                 window.Id,
-                new GpuiWindowPlacement(20, 30, 800, 600, WindowInitialState.Normal)
+                new WindowPlacement(new(20, 30), new(800, 600), WindowState.Normal)
             )
         );
         application.NativeWindowClosed(window.Id);
@@ -85,7 +85,7 @@ public sealed class ApplicationModelTests
     [Fact]
     public void CanceledPendingWindowDoesNotRaiseNativeLifecycleNotifications()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var window = application.OpenWindow(ProbeView.Spec());
         var raised = false;
         window.Opened += _ => raised = true;
@@ -136,7 +136,7 @@ public sealed class ApplicationModelTests
         );
         Assert.Equal(
             16 + 8 * IntPtr.Size,
-            (int)Marshal.OffsetOf<GpuiDotnetApiV3>(nameof(GpuiDotnetApiV3.invalidate_artifacts))
+            (int)Marshal.OffsetOf<NativeApi>(nameof(NativeApi.invalidate_artifacts))
         );
         Assert.Equal(
             9 * IntPtr.Size,
@@ -157,7 +157,7 @@ public sealed class ApplicationModelTests
     [Fact]
     public void ApplicationRequiresAnInitialWindow()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
 
         Assert.Throws<InvalidOperationException>(application.Run);
     }
@@ -173,7 +173,9 @@ public sealed class ApplicationModelTests
     [Fact]
     public void RunFailureClosesPendingWindowsWithoutConstructingRoots()
     {
-        var application = new GpuiApplication(new NativeRuntimeOptions { LibraryPath = " " });
+        var application = new Application(
+            new() { Runtime = new NativeRuntimeOptions { LibraryPath = " " } }
+        );
         var root = ProbeView.Spec();
         var window = application.OpenWindow(root);
         var stopped = false;
@@ -187,6 +189,7 @@ public sealed class ApplicationModelTests
         Assert.Throws<ArgumentException>(application.Run);
 
         Assert.True(window.IsClosed);
+        Assert.Equal(WindowLifecycle.Failed, window.Lifecycle);
         Assert.True(stopped);
         Assert.Equal(0, ProbeView.Constructions);
     }
@@ -194,7 +197,9 @@ public sealed class ApplicationModelTests
     [Fact]
     public void StoppedHandlerFailurePreservesStartupFailure()
     {
-        var application = new GpuiApplication(new NativeRuntimeOptions { LibraryPath = " " });
+        var application = new Application(
+            new() { Runtime = new NativeRuntimeOptions { LibraryPath = " " } }
+        );
         application.OpenWindow(ProbeView.Spec());
         application.Stopped += _ => throw new InvalidOperationException("Stopped handler failed.");
 
@@ -206,44 +211,48 @@ public sealed class ApplicationModelTests
     [Fact]
     public void WindowOptionsValidatePositionSizeAndTitleBar()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
 
-        Assert.Throws<ArgumentException>(() =>
-            application.OpenWindow(ProbeView.Spec(), new GpuiWindowOptions { Left = 10 })
-        );
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            application.OpenWindow(ProbeView.Spec(), new GpuiWindowOptions { Width = float.NaN })
-        );
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             application.OpenWindow(
                 ProbeView.Spec(),
-                new GpuiWindowOptions { TitleBarStyle = (WindowTitleBarStyle)99 }
+                new WindowOptions { Position = new(10, float.NaN) }
             )
         );
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             application.OpenWindow(
                 ProbeView.Spec(),
-                new GpuiWindowOptions { InitialState = (WindowInitialState)99 }
+                new WindowOptions { Size = new(float.NaN, 480) }
             )
-        );
-        Assert.Throws<ArgumentException>(() =>
-            application.OpenWindow(ProbeView.Spec(), new GpuiWindowOptions { MinimumWidth = 400 })
         );
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             application.OpenWindow(
                 ProbeView.Spec(),
-                new GpuiWindowOptions { MinimumWidth = 800, MinimumHeight = 300 }
+                new WindowOptions { TitleBarStyle = (WindowTitleBarStyle)99 }
+            )
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            application.OpenWindow(
+                ProbeView.Spec(),
+                new WindowOptions { InitialState = (WindowState)99 }
+            )
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            application.OpenWindow(
+                ProbeView.Spec(),
+                new WindowOptions { MinimumSize = new(400, 0) }
+            )
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            application.OpenWindow(
+                ProbeView.Spec(),
+                new WindowOptions { MinimumSize = new(800, 300) }
             )
         );
         Assert.Throws<ArgumentException>(() =>
             application.OpenWindow(
                 ProbeView.Spec(),
-                new GpuiWindowOptions
-                {
-                    Title = new string('x', 4097),
-                    MinimumWidth = 400,
-                    MinimumHeight = 300,
-                }
+                new WindowOptions { Title = new string('x', 4097), MinimumSize = new(400, 300) }
             )
         );
     }
@@ -251,10 +260,10 @@ public sealed class ApplicationModelTests
     [Fact]
     public void NativeMenuBarDefinitionsCanBeConfiguredBeforeRun()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var invoked = false;
 
-        application.SetMenuBar(
+        application.Menus.Set(
             new GpuiMenu(
                 "File",
                 GpuiMenuItem.Command("Open", () => invoked = true),
@@ -272,18 +281,18 @@ public sealed class ApplicationModelTests
     [Fact]
     public void PendingWindowCanBeConfiguredAndClosed()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var root = ProbeView.Spec();
         var window = application.OpenWindow(root);
 
         window.SetTitle("Updated");
-        window.Resize(900, 600);
+        window.Resize(new(900, 600));
 
         Assert.Equal("Updated", window.Snapshot.Title);
         Assert.Equal(900, window.Snapshot.Width);
         Assert.Equal(600, window.Snapshot.Height);
         Assert.Equal(WindowTitleBarStyle.System, window.Snapshot.TitleBarStyle);
-        Assert.Equal(WindowInitialState.Normal, window.Snapshot.InitialState);
+        Assert.Equal(WindowState.Normal, window.Snapshot.InitialState);
         Assert.Null(window.Snapshot.MinimumWidth);
         Assert.Throws<InvalidOperationException>(window.Minimize);
         Assert.Throws<InvalidOperationException>(window.ToggleMaximize);
@@ -305,17 +314,16 @@ public sealed class ApplicationModelTests
     [Fact]
     public void EachApplicationWindowHasIndependentIdentityAndRootOwnership()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var firstRoot = ProbeView.Spec();
         var first = application.OpenWindow(firstRoot);
         var second = application.OpenWindow(
             ProbeView.Spec(),
-            new GpuiWindowOptions
+            new WindowOptions
             {
                 TitleBarStyle = WindowTitleBarStyle.Custom,
-                InitialState = WindowInitialState.Maximized,
-                MinimumWidth = 480,
-                MinimumHeight = 320,
+                InitialState = WindowState.Maximized,
+                MinimumSize = new(480, 320),
             }
         );
 
@@ -323,7 +331,7 @@ public sealed class ApplicationModelTests
         Assert.False(first.Snapshot.Activate);
         Assert.True(second.Snapshot.Activate);
         Assert.Equal(WindowTitleBarStyle.Custom, second.Snapshot.TitleBarStyle);
-        Assert.Equal(WindowInitialState.Maximized, second.Snapshot.InitialState);
+        Assert.Equal(WindowState.Maximized, second.Snapshot.InitialState);
         Assert.Equal(480, second.Snapshot.MinimumWidth);
         Assert.Equal(320, second.Snapshot.MinimumHeight);
         var third = application.OpenWindow(firstRoot);
@@ -333,7 +341,7 @@ public sealed class ApplicationModelTests
         Assert.False(application.OpenWindow(firstRoot).IsClosed);
         var reopened = application.OpenWindow(
             ProbeView.Spec(),
-            new GpuiWindowOptions { Activate = false }
+            new WindowOptions { Activate = false }
         );
         Assert.NotEqual(first.Id, reopened.Id);
     }
@@ -363,11 +371,11 @@ public sealed class ApplicationModelTests
     [Fact]
     public void ImageCacheBudgetIsStoredUntilHostAttaches()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
 
         Assert.Null(application.ImageCacheBudgetSnapshot());
 
-        application.SetImageCacheBudget(1024, 8);
+        application.Images.SetBudget(1024, 8);
 
         Assert.Equal((1024UL, 8UL), application.ImageCacheBudgetSnapshot());
     }
@@ -375,11 +383,11 @@ public sealed class ApplicationModelTests
     [Fact]
     public void EvictImageValidatesPathWithoutAHost()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
 
-        application.EvictImage("C:/pictures/photo.png");
+        application.Images.Evict("C:/pictures/photo.png");
 
-        Assert.Throws<ArgumentException>(() => application.EvictImage(" "));
+        Assert.Throws<ArgumentException>(() => application.Images.Evict(" "));
     }
 
     private sealed class ProbeView : View, IGeneratedViewFactory<ProbeView>

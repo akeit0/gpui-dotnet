@@ -133,15 +133,13 @@ runtime identifier. The standalone package page is documented in
 using Gpui;
 using static Gpui.Units;
 
-var application = new GpuiApplication();
-application.SetTheme(GpuiTheme.CreateDefault(GpuiThemeAppearance.Dark));
+var application = new Application(new() { Theme = Theme.CreateDefault(ThemeAppearance.Dark) });
 application.OpenWindow(
     MainView.Spec(),
-    new GpuiWindowOptions
+    new WindowOptions
     {
         Title = "Hello GPUI.NET",
-        Width = 900,
-        Height = 600,
+        Size = new(900, 600),
     }
 );
 application.Run();
@@ -256,7 +254,7 @@ Every render context exposes the active application theme through `ui.Theme`. A 
 defined in code or loaded from direct or Zed-style JSON:
 
 ```csharp
-application.SetTheme(GpuiTheme.LoadJson("theme.json"));
+application.SetTheme(Theme.LoadJson("theme.json"));
 
 var card = ui.VStack(content)
     .Background(ui.Theme.Colors.SurfaceBackground)
@@ -275,13 +273,16 @@ component boundaries, and the upstream limitation on contextual roles.
 
 ## Windows, title bars, and menus
 
-One `GpuiApplication` owns one native event loop and any number of independent windows. Each
+This release requires a matching ABI 13 native host. See the [migration guide](docs/API_MIGRATION.md)
+for application services, controller lifetimes, window options and native error handling.
+
+One `Application` owns one native event loop and any number of independent windows. Each
 window has its own root view tree, retained resources, render snapshots, and failure boundary.
 
 ```csharp
 var window = application.OpenWindow(
     DocumentView.Spec(),
-    new GpuiWindowOptions
+    new WindowOptions
     {
         Title = "Document",
         TitleBarStyle = WindowTitleBarStyle.System,
@@ -290,7 +291,7 @@ var window = application.OpenWindow(
 
 // Later, after the native window opens:
 window.SetTitle("Renamed document");
-window.Resize(1000, 720);
+window.Resize(new(1000, 720));
 window.Activate();
 ```
 
@@ -303,16 +304,16 @@ the managed View snapshot. The [sample](samples/Gpui.Sample/README.md) has inter
 
 `WindowTitleBarStyle` supports `System`, `Custom`, and `Hidden`. Custom title bars use semantic
 `WindowControlArea` regions for native drag, minimize, maximize, and close behavior.
-Set `GpuiWindowOptions.InitialState` to `Maximized` or `Fullscreen` to open in that native state;
-`Width`, `Height`, `Left`, and `Top` remain the restore bounds.
-Set `MinimumWidth` and `MinimumHeight` together to request a native minimum window size.
-After a window closes, `GpuiWindow.FinalPlacement` supplies its last normal bounds and final
+Set `WindowOptions.InitialState` to `Maximized` or `Fullscreen` to open in that native state;
+`Size` and `Position` supply the restore bounds. Set `MinimumSize` for a resizable window
+or use `Resizable = false` for a fixed window.
+After a window closes, `Window.FinalPlacement` supplies its last normal bounds and final
 native state for application-owned persistence. A failed open leaves this value null.
-`GpuiWindow.Opened` and `Closed` and the corresponding `GpuiApplication.WindowOpened` and
+`Window.Opened` and `Closed` and the corresponding `Application.WindowOpened` and
 `WindowClosed` events report native window creation and post-teardown closure on the application
 thread. Window events run before their application-wide counterparts. A pending window canceled
 before native creation emits neither event.
-`GpuiApplication.Ready` runs after native initialization and initial window creation;
+`Application.Ready` runs after native initialization and initial window creation;
 `Stopped` runs after `Run()` has finished native and managed cleanup, including failure paths.
 `Ready` uses the GPUI thread; `Stopped` uses the Run execution thread, or the caller if launching
 that thread fails. `IsReady` reflects the active interval.

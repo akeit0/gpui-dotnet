@@ -42,7 +42,7 @@ pub(crate) fn live_image_hashes(snapshot: &ValidatedSnapshot) -> HashSet<u64> {
 pub(crate) const DEFAULT_MAX_SPILL_BYTES: usize = 100 << 20;
 pub(crate) const DEFAULT_MAX_SPILL_ENTRIES: usize = 64;
 
-/// Process-wide spill budget set from managed code (`GpuiApplication.SetImageCacheBudget`).
+/// Process-wide spill budget set from managed code (`application.Images.SetBudget`).
 /// `None` keeps the built-in defaults above. Views pick the budget up lazily, so the setting
 /// applies to current and future views without enumerating them.
 static GLOBAL_BUDGET: std::sync::OnceLock<std::sync::Mutex<Option<(u64, u64)>>> =

@@ -17,7 +17,19 @@ public readonly struct FocusController
         _utf8Key = utf8Key;
     }
 
-    public bool IsBound => _owner is not null;
+    public bool IsDefault => _owner is null;
+
+    /// <summary>The owning view is mounted. A command can still find its resource absent.</summary>
+    public bool IsAttached => _owner?.Runtime.IsMounted == true;
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryFocus() =>
+        ControllerCommand.Try(_owner, this, 0, static (target, _) => target.Focus());
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryBlur() =>
+        ControllerCommand.Try(_owner, this, 0, static (target, _) => target.Blur());
+
     internal ViewBase? Owner => _owner;
     internal ReadOnlySpan<byte> Utf8KeySpan => _utf8Key;
 

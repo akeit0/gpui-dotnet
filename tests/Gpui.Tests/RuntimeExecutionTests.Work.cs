@@ -366,7 +366,7 @@ public sealed partial class RuntimeExecutionTests
         FinishObservation(operation);
         Assert.NotNull(fixture.Session.Failure);
         Assert.False(completed);
-        Assert.Throws<InvalidOperationException>(fixture.Render);
+        Assert.Throws<GpuiException>(fixture.Render);
     }
 
     [Fact]
@@ -488,7 +488,7 @@ public sealed partial class RuntimeExecutionTests
         bool explicitState
     )
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         using var fixture = new SessionFixture(new ProbeView(), application);
         fixture.Render();
         var captured = new object();

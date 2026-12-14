@@ -225,7 +225,7 @@ public sealed unsafe class RenderOutputTests
         // These fixtures never notify or dispatch a native command. An inert runtime
         // avoids loading a platform library while exercising the actual session renderer.
         var runtime = (NativeRuntime)RuntimeHelpers.GetUninitializedObject(typeof(NativeRuntime));
-        return new ManagedSession(runtime, new GpuiApplication(), 1, view);
+        return new ManagedSession(runtime, new Application(), 1, view);
     }
 
     private sealed class LargeView : View

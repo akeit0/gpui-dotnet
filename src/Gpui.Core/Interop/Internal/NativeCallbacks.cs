@@ -9,13 +9,13 @@ namespace Gpui.Interop.Internal;
 internal static unsafe class NativeCallbacks
 {
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    internal static int MenuApplied(ulong applicationId, ulong generation)
+    internal static int MenuApplied(ulong applicationId, ushort command, ulong generation)
     {
         try
         {
             if (!NativeRegistry.Applications.TryGetValue(applicationId, out var application))
                 return -64;
-            application.MenuApplied(generation);
+            application.MenuApplied(generation, command);
             return 0;
         }
         catch (Exception exception)

@@ -32,7 +32,7 @@ internal readonly record struct BoardContentStyle(Color Text) : IGpuiElementStyl
     public Element<TextTag> Apply(Element<TextTag> text) => text.TextColor(Text);
 }
 
-internal readonly record struct BoardHeaderButtonStyle(GpuiTheme Theme, bool Selected)
+internal readonly record struct BoardHeaderButtonStyle(Theme Theme, bool Selected)
     : IGpuiElementStyle<ButtonTag>
 {
     // Compact chrome for table headers: a full button recipe overflows narrow columns.
@@ -53,7 +53,7 @@ internal readonly record struct BoardHeaderButtonStyle(GpuiTheme Theme, bool Sel
     }
 }
 
-internal readonly record struct BoardCardStyle(GpuiTheme Theme) : IGpuiElementStyle<DivTag>
+internal readonly record struct BoardCardStyle(Theme Theme) : IGpuiElementStyle<DivTag>
 {
     public Element<DivTag> Apply(Element<DivTag> card) =>
         card.Padding(Px(12))
@@ -63,7 +63,7 @@ internal readonly record struct BoardCardStyle(GpuiTheme Theme) : IGpuiElementSt
             .BorderColor(Theme.Colors.BorderVariant);
 }
 
-internal readonly record struct BoardRowStyle(GpuiTheme Theme, bool Selected)
+internal readonly record struct BoardRowStyle(Theme Theme, bool Selected)
     : IGpuiElementStyle<DivTag>
 {
     public Element<DivTag> Apply(Element<DivTag> row) =>
@@ -76,7 +76,7 @@ internal readonly record struct BoardRowStyle(GpuiTheme Theme, bool Selected)
             .PaddingY(Px(7));
 }
 
-internal readonly record struct BoardTableStyle(GpuiTheme Theme) : IGpuiElementStyle<TableTag>
+internal readonly record struct BoardTableStyle(Theme Theme) : IGpuiElementStyle<TableTag>
 {
     public Element<TableTag> Apply(Element<TableTag> table) =>
         table
@@ -89,7 +89,7 @@ internal readonly record struct BoardTableStyle(GpuiTheme Theme) : IGpuiElementS
             .HeaderBorderColor(Theme.Colors.BorderVariant);
 }
 
-internal readonly record struct BoardFieldStyle(GpuiTheme Theme, bool Invalid)
+internal readonly record struct BoardFieldStyle(Theme Theme, bool Invalid)
     : IGpuiElementStyle<InputTag>
 {
     public Element<InputTag> Apply(Element<InputTag> input)
@@ -104,7 +104,7 @@ internal readonly record struct BoardFieldStyle(GpuiTheme Theme, bool Invalid)
     }
 }
 
-internal readonly record struct BoardEstimateStyle(GpuiTheme Theme) : IGpuiElementStyle<SliderTag>
+internal readonly record struct BoardEstimateStyle(Theme Theme) : IGpuiElementStyle<SliderTag>
 {
     public Element<SliderTag> Apply(Element<SliderTag> slider) =>
         slider
@@ -117,7 +117,7 @@ internal readonly record struct BoardEstimateStyle(GpuiTheme Theme) : IGpuiEleme
 internal static class BoardStyles
 {
     internal static BoardButtonStyle Button(
-        GpuiTheme theme,
+        Theme theme,
         BoardButtonVariant variant = BoardButtonVariant.Standard,
         bool selected = false
     )
@@ -173,21 +173,20 @@ internal static class BoardStyles
         };
     }
 
-    internal static BoardCardStyle Card(GpuiTheme theme) => new(theme);
+    internal static BoardCardStyle Card(Theme theme) => new(theme);
 
-    internal static BoardRowStyle Row(GpuiTheme theme, bool selected) => new(theme, selected);
+    internal static BoardRowStyle Row(Theme theme, bool selected) => new(theme, selected);
 
-    internal static BoardHeaderButtonStyle HeaderButton(GpuiTheme theme, bool selected) =>
+    internal static BoardHeaderButtonStyle HeaderButton(Theme theme, bool selected) =>
         new(theme, selected);
 
-    internal static BoardTableStyle Table(GpuiTheme theme) => new(theme);
+    internal static BoardTableStyle Table(Theme theme) => new(theme);
 
-    internal static BoardFieldStyle Field(GpuiTheme theme, bool invalid = false) =>
-        new(theme, invalid);
+    internal static BoardFieldStyle Field(Theme theme, bool invalid = false) => new(theme, invalid);
 
-    internal static BoardEstimateStyle Estimate(GpuiTheme theme) => new(theme);
+    internal static BoardEstimateStyle Estimate(Theme theme) => new(theme);
 
-    internal static Color StatusColor(TaskStatus status, GpuiThemeColors colors) =>
+    internal static Color StatusColor(TaskStatus status, ThemeColors colors) =>
         status switch
         {
             TaskStatus.Todo => colors.TextMuted,
@@ -197,7 +196,7 @@ internal static class BoardStyles
             _ => colors.TextMuted,
         };
 
-    internal static Color StatusBackground(TaskStatus status, GpuiThemeColors colors) =>
+    internal static Color StatusBackground(TaskStatus status, ThemeColors colors) =>
         status switch
         {
             TaskStatus.InProgress => colors.InfoBackground,

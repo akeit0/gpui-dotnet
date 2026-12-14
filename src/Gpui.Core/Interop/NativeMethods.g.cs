@@ -21,7 +21,7 @@ namespace Gpui.Interop
 
 
         [DllImport(__DllName, EntryPoint = "gpui_dotnet_get_api", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        internal static extern GpuiDotnetApiV3* gpui_dotnet_get_api(uint requested_version);
+        internal static extern NativeApi* gpui_dotnet_get_api(uint requested_version);
 
 
     }
@@ -142,16 +142,13 @@ namespace Gpui.Interop
     internal unsafe partial struct NativeApplicationCommand
     {
         public ulong window_id;
+        public ulong generation;
+        public byte* payload;
+        public int payload_length;
         public ushort command;
         public ushort flags;
-        public uint reserved;
-        public byte* title;
-        public int title_length;
-        public uint reserved2;
-        public float left;
-        public float top;
-        public float width;
-        public float height;
+        public ushort payload_version;
+        public ushort reserved;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -191,7 +188,7 @@ namespace Gpui.Interop
         public delegate* unmanaged[Cdecl]<ulong, ulong, int, int> render_completed;
         public delegate* unmanaged[Cdecl]<ulong, ulong, ulong, int, int> release_artifact;
         public delegate* unmanaged[Cdecl]<ulong, ulong, ulong, int> accept_artifact;
-        public delegate* unmanaged[Cdecl]<ulong, ulong, int> menu_applied;
+        public delegate* unmanaged[Cdecl]<ulong, ushort, ulong, int> menu_applied;
         public delegate* unmanaged[Cdecl]<ulong, ulong, NativeWindowPlacement*, int> window_placement;
         public delegate* unmanaged[Cdecl]<ulong, ulong, int> window_opened;
         public delegate* unmanaged[Cdecl]<ulong, int> application_ready;
@@ -209,7 +206,7 @@ namespace Gpui.Interop
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe partial struct GpuiDotnetApiV3
+    internal unsafe partial struct NativeApi
     {
         public uint struct_size;
         public uint abi_version;
@@ -223,6 +220,8 @@ namespace Gpui.Interop
         public delegate* unmanaged[Cdecl]<byte*, int, uint, ulong, int> supports_extension;
         public delegate* unmanaged[Cdecl]<ulong, NativeExtensionCommand*, int> dispatch_extension_command;
         public delegate* unmanaged[Cdecl]<ulong, NativeArtifactKey*, int, int> invalidate_artifacts;
+        public ulong capabilities;
+        public delegate* unmanaged[Cdecl]<ulong, uint> window_presentation;
     }
 
 

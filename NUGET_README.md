@@ -19,10 +19,10 @@ are supplied for `win-x64`, `linux-x64`, `osx-x64`, and `osx-arm64`.
 using Gpui;
 using static Gpui.Units;
 
-var application = new GpuiApplication();
+var application = new Application();
 application.OpenWindow(
     MainView.Spec(),
-    new GpuiWindowOptions { Title = "Hello GPUI.NET", Width = 900, Height = 600 }
+    new WindowOptions { Title = "Hello GPUI.NET", Size = new(900, 600) }
 );
 application.Run();
 

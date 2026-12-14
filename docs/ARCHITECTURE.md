@@ -14,7 +14,7 @@ frame-sensitive state.
 C# owns:
 
 - application and domain state;
-- `GpuiApplication`, window definitions, and managed window handles;
+- `Application`, window definitions, and managed window handles;
 - managed `View` instances, props, lifecycle, and child-slot identity;
 - application themes and application-specific style variants;
 - event handlers and virtual-item renderer methods;
@@ -250,7 +250,7 @@ The accepted snapshot controls presence and Tab participation, and queued Focus/
 during materialization. Removal retires the handle and pending commands. GPUI owns pointer focus,
 Tab traversal, descendant precedence, and keyboard focus paint.
 
-One `GpuiApplication` maps to one native `gpui::Application`. Every `GpuiWindow` maps to an
+One `Application` maps to one native `gpui::Application`. Every `Window` maps to an
 independent managed session and native root view. Window IDs are stable 64-bit values and also serve
 as render-session IDs.
 Native window-bounds observations update a cached restore rectangle and state without reverse
@@ -268,7 +268,7 @@ owned-work completion, and the binding's any-thread ingress contract.
 
 ## Themes and styles
 
-`GpuiTheme` is application-scoped ambient input. Managed views resolve semantic tokens while
+`Theme` is application-scoped ambient input. Managed views resolve semantic tokens while
 rendering. The private versioned native theme payload supplies explicit appearance and equivalent
 resolved roles to native controls, error surfaces, table chrome, scrollbars, and Dock chrome. After
 `gpui-base` initialization, the native host projects those roles into the global foundation

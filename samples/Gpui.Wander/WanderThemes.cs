@@ -3,10 +3,10 @@ namespace Gpui;
 /// <summary>Warm light and dark themes with content colors matched to Wander's surfaces.</summary>
 internal static class WanderThemes
 {
-    internal static GpuiTheme Light { get; } =
+    internal static Theme Light { get; } =
         new(
             "Wander Light",
-            new GpuiThemeColors
+            new ThemeColors
             {
                 Background = Colors.Hex("#E8E4DC"),
                 SurfaceBackground = Colors.Hex("#FFFFFF"),
@@ -40,11 +40,11 @@ internal static class WanderThemes
                 Info = Colors.Hex("#0B5FFF"),
                 InfoBackground = Colors.Hex("#E3EDFF"),
             },
-            GpuiThemeAppearance.Light
+            ThemeAppearance.Light
         );
 
-    internal static GpuiTheme Dark { get; } =
-        GpuiTheme.FromJson(
+    internal static Theme Dark { get; } =
+        Theme.FromJson(
             """
             {
               "name": "Wander Dark",

@@ -4,7 +4,7 @@ use std::{
     rc::Rc,
     sync::{
         Arc, Mutex, OnceLock,
-        atomic::{AtomicBool, AtomicI32, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering},
     },
     time::Duration,
 };
@@ -51,6 +51,7 @@ pub(crate) struct ManagedView {
     toasts: WindowToastHost,
     toast_clock_running: bool,
     bounds_subscription: Option<Subscription>,
+    presentation_subscriptions: Vec<Subscription>,
 }
 
 enum ViewMessage {
@@ -62,6 +63,7 @@ enum ViewMessage {
 
 #[derive(Clone)]
 struct ViewNotifier {
+    presentation: Arc<AtomicU32>,
     sender: Sender<ViewMessage>,
     invalidate_pending: Arc<AtomicBool>,
     presence: Arc<Mutex<ResourcePresence>>,
@@ -150,8 +152,8 @@ pub(crate) enum ApplicationCommand {
         height: f32,
     },
 
-    InstallTray(crate::tray::TrayDescriptor),
-    RemoveTray,
+    InstallTray(crate::tray::TrayDescriptor, u64),
+    RemoveTray(u64),
 }
 
 #[derive(Debug)]
@@ -249,6 +251,44 @@ struct ManagedWindowRegistration {
 }
 
 type ManagedWindows = Rc<RefCell<HashMap<u64, ManagedWindowRegistration>>>;
+
+// Bounds, visibility and activation are read on the GPUI thread. Any-thread
+// queries only copy the last sample. Bit 4 keeps tray hiding independent of occlusion.
+fn sample_presentation(window: &Window, state: &AtomicU32) {
+    let mode = if window.is_fullscreen() {
+        2
+    } else if window.is_maximized() {
+        1
+    } else {
+        0
+    };
+    let flags = mode | (window.is_visible() as u32) << 2 | (window.is_window_active() as u32) << 3;
+    state.store(
+        flags | (state.load(Ordering::Relaxed) & 16),
+        Ordering::Release,
+    );
+}
+
+pub(crate) fn presentation(id: u64) -> u32 {
+    view_notifiers()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&id).map(|v| v.presentation.load(Ordering::Acquire)))
+        .unwrap_or(0)
+}
+
+#[cfg(windows)]
+pub(crate) fn tray_hidden(id: u64, hidden: bool) {
+    if let Ok(map) = view_notifiers().lock()
+        && let Some(view) = map.get(&id)
+    {
+        if hidden {
+            view.presentation.fetch_or(16, Ordering::Release);
+        } else {
+            view.presentation.fetch_and(!16, Ordering::Release);
+        }
+    }
+}
 
 pub(crate) fn notify(view_id: u64) -> i32 {
     let notifier = {
@@ -398,6 +438,7 @@ impl ManagedView {
             toasts: WindowToastHost::new(),
             toast_clock_running: false,
             bounds_subscription: None,
+            presentation_subscriptions: Vec::new(),
         }
     }
 
@@ -834,6 +875,9 @@ pub fn run(application_id: u64, callbacks: ManagedCallbacks) -> i32 {
         return startup_status;
     }
 
+    // Freeze the startup prefix before GPUI starts. Producers and Opened callbacks
+    // must not extend the batch that gates Ready.
+    let initial_count = receiver.len();
     let application_status = Arc::new(AtomicI32::new(0));
     let application_status_in_app = Arc::clone(&application_status);
 
@@ -877,6 +921,7 @@ pub fn run(application_id: u64, callbacks: ManagedCallbacks) -> i32 {
                 process_application_commands(
                     cx,
                     receiver,
+                    initial_count,
                     application_id,
                     callbacks,
                     &windows,
@@ -894,6 +939,7 @@ pub fn run(application_id: u64, callbacks: ManagedCallbacks) -> i32 {
 async fn process_application_commands(
     cx: &mut gpui::AsyncApp,
     receiver: Receiver<ApplicationCommand>,
+    initial_count: usize,
     application_id: u64,
     callbacks: ManagedCallbacks,
     windows: &ManagedWindows,
@@ -912,7 +958,10 @@ async fn process_application_commands(
         )
         .await;
     };
-    while let Ok(command) = receiver.try_recv() {
+    for _ in 0..initial_count {
+        let command = receiver
+            .try_recv()
+            .expect("startup commands have a single consumer");
         dispatch(command, cx).await;
     }
     // A failed open does not decide startup while other windows are still queued.
@@ -1036,7 +1085,7 @@ fn apply_application_command(
                 callbacks
                     .menu_applied
                     .expect("validated menu acknowledgement")(
-                    application_id, generation
+                    application_id, 0, generation
                 )
             };
             record_status(application_status, status);
@@ -1069,12 +1118,29 @@ fn apply_application_command(
                 });
             }
         }
-        ApplicationCommand::InstallTray(descriptor) => {
+        ApplicationCommand::InstallTray(descriptor, generation) => {
             let status = crate::tray::install(application_id, descriptor, callbacks);
             record_status(application_status, status);
+            // Even failed replacement removes the old icon and retires its actions.
+            let ack = unsafe {
+                callbacks.menu_applied.expect("validated acknowledgement")(
+                    application_id,
+                    crate::AppCommand::SetTray as u16,
+                    generation,
+                )
+            };
+            record_status(application_status, ack);
         }
-        ApplicationCommand::RemoveTray => {
+        ApplicationCommand::RemoveTray(generation) => {
             crate::tray::remove();
+            let ack = unsafe {
+                callbacks.menu_applied.expect("validated acknowledgement")(
+                    application_id,
+                    crate::AppCommand::RemoveTray as u16,
+                    generation,
+                )
+            };
+            record_status(application_status, ack);
         }
         ApplicationCommand::EvictImage { path } => {
             // Unknown paths are a silent no-op: eviction is idempotent by design.
@@ -1251,9 +1317,11 @@ async fn open_managed_window(
     let (sender, receiver) = async_channel::bounded(INGRESS_CAPACITY);
     let invalidate_pending = Arc::new(AtomicBool::new(false));
     let presence = Arc::new(Mutex::new(ResourcePresence::default()));
+    let presentation = Arc::new(AtomicU32::new(if start_hidden { 16 } else { 0 }));
     let view_registration = ViewRegistration::new(
         window_id,
         ViewNotifier {
+            presentation: presentation.clone(),
             sender,
             invalidate_pending: Arc::clone(&invalidate_pending),
             presence: Arc::clone(&presence),
@@ -1319,8 +1387,21 @@ async fn open_managed_window(
                     theme,
                 );
                 view.update(cx, |view, cx| {
+                    sample_presentation(window, &presentation);
+                    let active = presentation.clone();
+                    let visible = presentation.clone();
+                    view.presentation_subscriptions.push(
+                        cx.observe_window_activation(window, move |_, window, _| {
+                            sample_presentation(window, &active)
+                        }),
+                    );
+                    view.presentation_subscriptions
+                        .push(window.observe_window_visibility(move |_, window, _| {
+                            sample_presentation(window, &visible)
+                        }));
                     view.bounds_subscription =
                         Some(cx.observe_window_bounds(window, move |_, window, _| {
+                            sample_presentation(window, &presentation);
                             observed_placement
                                 .set(window_placement(window, observed_placement.get()));
                         }));
@@ -1536,7 +1617,7 @@ fn create_managed_view(
 mod tests {
     #[gpui::test]
     fn menu_replacement_acknowledges_and_filters_queued_old_actions(cx: &mut gpui::TestAppContext) {
-        unsafe extern "C" fn applied(_: u64, generation: u64) -> i32 {
+        unsafe extern "C" fn applied(_: u64, _: u16, generation: u64) -> i32 {
             if generation == 2 { 0 } else { -1 }
         }
         unsafe extern "C" fn action(_: u64, _: u64) -> i32 {
@@ -1648,7 +1729,18 @@ mod tests {
             }
             0
         }
-        unsafe extern "C" fn opened(_: u64, _: u64) -> i32 {
+        unsafe extern "C" fn opened(_: u64, id: u64) -> i32 {
+            if id == 0xA11CF {
+                PHASE.store(
+                    if PHASE.load(Ordering::SeqCst) == 3 {
+                        4
+                    } else {
+                        99
+                    },
+                    Ordering::SeqCst,
+                );
+                return 0;
+            }
             PHASE
                 .compare_exchange(1, 2, Ordering::SeqCst, Ordering::SeqCst)
                 .map_or(-1, |_| 0)
@@ -1682,13 +1774,14 @@ mod tests {
         let _busy = ViewRegistration::new(
             BUSY,
             ViewNotifier {
+                presentation: Arc::default(),
                 sender: async_channel::bounded(1).0,
                 invalidate_pending: Arc::default(),
                 presence: Arc::default(),
             },
         )
         .unwrap();
-        let (sender, receiver) = async_channel::bounded(2);
+        let (sender, receiver) = async_channel::bounded(3);
         let window_id = 0xA11CE;
         let open = |window_id| ApplicationCommand::Open {
             window_id,
@@ -1707,12 +1800,14 @@ mod tests {
         };
         sender.try_send(open(BUSY)).unwrap();
         sender.try_send(open(window_id)).unwrap();
+        sender.try_send(open(window_id + 1)).unwrap();
         drop(sender);
         let windows = ManagedWindows::default();
         let status = AtomicI32::new(0);
         process_application_commands(
             &mut cx.to_async(),
             receiver,
+            2,
             1,
             callbacks,
             &windows,
@@ -1721,7 +1816,7 @@ mod tests {
         )
         .await;
         assert_eq!(status.load(Ordering::Acquire), -30);
-        assert_eq!(PHASE.load(Ordering::SeqCst), 3);
+        assert_eq!(PHASE.load(Ordering::SeqCst), 4);
         assert!(managed_window_handle(&windows, BUSY).is_none());
         assert!(managed_window_handle(&windows, window_id).is_some());
     }
@@ -1950,6 +2045,7 @@ mod tests {
         let _registration = ViewRegistration::new(
             view_id,
             ViewNotifier {
+                presentation: Arc::default(),
                 sender,
                 invalidate_pending: pending.clone(),
                 presence: Arc::default(),
@@ -1984,6 +2080,7 @@ mod tests {
         let registration = ViewRegistration::new(
             view_id,
             ViewNotifier {
+                presentation: Arc::default(),
                 sender,
                 invalidate_pending: Arc::clone(&pending),
                 presence: Arc::default(),
@@ -2033,6 +2130,7 @@ mod tests {
         let _registration = ViewRegistration::new(
             view_id,
             ViewNotifier {
+                presentation: Arc::default(),
                 sender,
                 invalidate_pending: Arc::default(),
                 presence: presence.clone(),

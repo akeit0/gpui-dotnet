@@ -145,8 +145,31 @@ public readonly struct NativeExtensionController
         _utf8Key = utf8Key;
     }
 
-    /// <summary>True when this controller has a mounted View and retained resource identity.</summary>
-    public bool IsBound => _owner is not null;
+    public bool IsDefault => _owner is null;
+
+    /// <summary>The owning view is mounted. A command can still find its resource absent.</summary>
+    public bool IsAttached => _owner?.Runtime.IsMounted == true;
+
+    /// <summary>Returns false if the owner or target is unavailable. Other errors propagate.</summary>
+    public bool TryDispatch(
+        ushort command,
+        ReadOnlySpan<byte> payload = default,
+        ushort flags = 0,
+        ulong expectedRevision = 0
+    )
+    {
+        if (!IsAttached)
+            return false;
+        try
+        {
+            Dispatch(command, payload, flags, expectedRevision);
+            return true;
+        }
+        catch (InvalidOperationException error) when (ControllerCommand.Unavailable(error, _owner))
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// Dispatches an extension-defined command. The native entry point copies the payload before

@@ -6,7 +6,7 @@ internal sealed partial class CompanionWindowView : View<string>
 {
     private int _localCount;
 
-    private readonly GpuiWindow Window;
+    private readonly Window Window;
 
     public CompanionWindowView(ViewConstruction construction, string initialProps)
         : base(construction) => Window = construction.Window;

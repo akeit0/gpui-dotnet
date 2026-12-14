@@ -9,7 +9,7 @@ public sealed class SemanticRenderTests
     [Fact]
     public void RetainedFragmentRenderContextUsesTheSuppliedApplicationTheme()
     {
-        var theme = GpuiTheme.CreateDefault(GpuiThemeAppearance.Dark);
+        var theme = Theme.CreateDefault(ThemeAppearance.Dark);
         var view = new ProbeView();
         using var arena = new RenderArenaOwner();
 
@@ -675,7 +675,7 @@ public sealed class SemanticRenderTests
         {
             using var arena = new RenderArenaOwner();
             InputController controller = default;
-            Assert.False(controller.IsBound);
+            Assert.True(controller.IsDefault);
 
             var firstUi = arena.BeginRender(new NoopRenderer(), view);
             var first = firstUi.Input(
@@ -684,7 +684,7 @@ public sealed class SemanticRenderTests
             );
             arena.Validate(first);
 
-            Assert.True(controller.IsBound);
+            Assert.False(controller.IsDefault);
             var firstKey = ReadNodeKey(arena);
             Assert.True(firstKey.AsSpan().SequenceEqual(ResourceKeys.EncodeAutoKey(1)));
 
@@ -1171,13 +1171,13 @@ public sealed class SemanticRenderTests
         {
             using var arena = new RenderArenaOwner();
             ListController controller = default;
-            Assert.False(controller.IsBound);
+            Assert.True(controller.IsDefault);
 
             var firstUi = arena.BeginRender(new NoopRenderer(), view);
             var first = firstUi.List(ref controller, new ListDataSource(100, 1), view.Item);
             arena.Validate(first);
 
-            Assert.True(controller.IsBound);
+            Assert.False(controller.IsDefault);
             var firstKey = ReadNodeKey(arena);
             Assert.True(firstKey.AsSpan().SequenceEqual(ResourceKeys.EncodeAutoKey(1)));
 
@@ -2139,7 +2139,7 @@ public sealed class SemanticRenderTests
         try
         {
             DockController unbound = default;
-            Assert.False(unbound.IsBound);
+            Assert.True(unbound.IsDefault);
             Assert.True(unbound.IsDefault);
             Assert.Throws<InvalidOperationException>(() => unbound.ClosePanel("editor"));
             Assert.Throws<InvalidOperationException>(() =>
@@ -2149,7 +2149,7 @@ public sealed class SemanticRenderTests
             Assert.Throws<InvalidOperationException>(() => unbound.ExportLayout());
 
             var controller = new DockController(view, "workspace");
-            Assert.True(controller.IsBound);
+            Assert.False(controller.IsDefault);
             Assert.Throws<ArgumentNullException>(() => controller.ClosePanel(null!));
             Assert.Throws<ArgumentException>(() => controller.ClosePanel(""));
             Assert.Throws<ArgumentException>(() => controller.ClosePanel("a\0b"));
@@ -2182,7 +2182,7 @@ public sealed class SemanticRenderTests
             );
             arena.Validate(dock);
 
-            Assert.True(controller.IsBound);
+            Assert.False(controller.IsDefault);
             var key = ReadComponentKey(arena, ComponentId.DockArea);
             Assert.True(controller.Utf8KeySpan.SequenceEqual(key));
 

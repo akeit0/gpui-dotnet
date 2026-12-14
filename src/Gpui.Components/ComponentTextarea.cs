@@ -68,9 +68,12 @@ public readonly struct ComponentTextareaController
 
     internal ComponentTextareaController(NativeExtensionController native) => _native = native;
 
-    public bool IsBound => _native.IsBound;
+    public bool IsDefault => _native.IsDefault;
+    public bool IsAttached => _native.IsAttached;
 
     public void Focus() => _native.Dispatch(ComponentSchema.Textarea.CommandFocus);
+
+    public bool TryFocus() => _native.TryDispatch(ComponentSchema.Textarea.CommandFocus);
 
     /// <summary>
     /// Authoritatively replaces the native value without emitting a change event. A changed

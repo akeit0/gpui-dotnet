@@ -27,7 +27,7 @@ public readonly struct GpuiTitleBarOptions
 /// On Windows and Linux this renders the supplied menus as app-side popovers and adds native
 /// caption hit-test regions. On macOS the default is to let the application menu belong to AppKit,
 /// so this reserves the traffic-light area and leaves menu rendering to
-/// <see cref="GpuiApplication.SetMenuBar"/>. Set <see cref="GpuiTitleBarOptions.ForceManagedMenuOnMac"/>
+/// <see cref="Application.SetMenuBar"/>. Set <see cref="GpuiTitleBarOptions.ForceManagedMenuOnMac"/>
 /// when a custom macOS title bar must render the menus itself.
 /// </remarks>
 public static class GpuiTitleBar
@@ -253,7 +253,7 @@ public static class GpuiTitleBar
         GpuiMenu menu,
         ViewBase owner,
         string key,
-        GpuiThemeColors colors
+        ThemeColors colors
     )
     {
         var items = new List<Element>(menu.Items.Count);
@@ -308,7 +308,7 @@ public static class GpuiTitleBar
         ref RenderContext ui,
         string id,
         ReadOnlySpan<char> title,
-        GpuiThemeColors colors
+        ThemeColors colors
     ) =>
         ui.Button(id, title)
             .Width(Percent(100))
@@ -324,7 +324,7 @@ public static class GpuiTitleBar
         ref RenderContext ui,
         string id,
         Element label,
-        GpuiThemeColors colors
+        ThemeColors colors
     ) =>
         ui.Button(id, label)
             .Width(Percent(100))

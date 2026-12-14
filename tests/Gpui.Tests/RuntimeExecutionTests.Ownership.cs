@@ -8,8 +8,8 @@ public sealed partial class RuntimeExecutionTests
     public void RootConstructionIsDeferredAndReceivesInitialPropsOnTheRenderThread()
     {
         var log = new OwnershipLog();
-        var application = new GpuiApplication();
-        GpuiWindow window = null!;
+        var application = new Application();
+        Window window = null!;
         var worker = new Thread(() =>
             window = application.OpenWindow(OwnedPropsView.Spec(new(7, log)))
         );
@@ -64,7 +64,7 @@ public sealed partial class RuntimeExecutionTests
     public void ConstructionCannotChangeItsWindowBeforeAcceptance()
     {
         var log = new OwnershipLog { CloseDuringConstruction = true };
-        var application = new GpuiApplication();
+        var application = new Application();
         var window = application.OpenWindow(OwnedPropsView.Spec(new(1, log)));
         using var fixture = new SessionFixture(
             null,
@@ -85,7 +85,7 @@ public sealed partial class RuntimeExecutionTests
         var artifact = fixture.Range(0);
         Assert.Equal(-109, fixture.Release(1, artifact, -63));
         Assert.Equal(0, fixture.View.UnmountCount);
-        Assert.Throws<InvalidOperationException>(fixture.Publish);
+        Assert.Throws<GpuiException>(fixture.Publish);
         Assert.Equal(1, fixture.View.UnmountCount);
     }
 

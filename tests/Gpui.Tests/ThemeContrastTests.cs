@@ -3,13 +3,13 @@ namespace Gpui.Tests;
 public sealed class ThemeContrastTests
 {
     [Theory]
-    [InlineData(GpuiThemeAppearance.Light)]
-    [InlineData(GpuiThemeAppearance.Dark)]
-    public void DefaultAccentForegroundIsReadableOnEveryAccentState(GpuiThemeAppearance appearance)
+    [InlineData(ThemeAppearance.Light)]
+    [InlineData(ThemeAppearance.Dark)]
+    public void DefaultAccentForegroundIsReadableOnEveryAccentState(ThemeAppearance appearance)
     {
-        var defaults = GpuiTheme.CreateDefault(appearance);
-        var jsonDefaults = GpuiTheme.FromJson(
-            appearance == GpuiThemeAppearance.Dark
+        var defaults = Theme.CreateDefault(appearance);
+        var jsonDefaults = Theme.FromJson(
+            appearance == ThemeAppearance.Dark
                 ? "{\"appearance\":\"dark\"}"
                 : "{\"appearance\":\"light\"}"
         );

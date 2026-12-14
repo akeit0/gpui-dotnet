@@ -104,7 +104,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     public void SharedSignalInvalidatesTwoWindowsInOneApplication()
     {
         var signal = new Signal<int>(0);
-        var application = new GpuiApplication();
+        var application = new Application();
         using var first = new SessionFixture(
             new ProbeView { DuringRender = () => _ = signal.Value },
             application
@@ -126,7 +126,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     public void SignalNotificationFailureStillInvalidatesLaterSubscribers()
     {
         var signal = new Signal<int>(0);
-        var application = new GpuiApplication();
+        var application = new Application();
         var observed = -1;
         using var healthy = new SessionFixture(
             new ProbeView { DuringRender = () => observed = signal.Value },
@@ -147,7 +147,7 @@ public sealed unsafe partial class RuntimeExecutionTests
         firstFailure.NotifyStatus = -32;
         secondFailure.NotifyStatus = -33;
 
-        var error = Assert.Throws<InvalidOperationException>(() => signal.Set(1));
+        var error = Assert.Throws<GpuiException>(() => signal.Set(1));
         Assert.Equal(1, signal.Value);
         Assert.Same(firstFailure.Session.Failure, error);
         Assert.Contains("NotifyView", error.StackTrace);
@@ -169,7 +169,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     public void SignalNotificationFailureStillFlushesLaterItemSubscribersAndPreservesFirstError()
     {
         var signal = new Signal<int>(0);
-        var application = new GpuiApplication();
+        var application = new Application();
         using var healthyItems = new SessionFixture(
             new ProbeView { DuringItem = _ => _ = signal.Value },
             application
@@ -190,7 +190,7 @@ public sealed unsafe partial class RuntimeExecutionTests
         failedView.NotifyStatus = -32;
         failedItems.ArtifactStatus = -33;
 
-        var error = Assert.Throws<InvalidOperationException>(() => signal.Set(1));
+        var error = Assert.Throws<GpuiException>(() => signal.Set(1));
         Assert.Same(failedView.Session.Failure, error);
         Assert.NotNull(failedItems.Session.Failure);
         Assert.Null(healthyItems.Session.Failure);
@@ -214,7 +214,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     public void SignalItemFlushFailureStillDeliversOtherWindows()
     {
         var signal = new Signal<int>(0);
-        var application = new GpuiApplication();
+        var application = new Application();
         using var healthy = new SessionFixture(
             new ProbeView { DuringItem = _ => _ = signal.Value },
             application
@@ -229,7 +229,7 @@ public sealed unsafe partial class RuntimeExecutionTests
         failing.Range(0);
         failing.ArtifactStatus = -33;
 
-        var error = Assert.Throws<InvalidOperationException>(() => signal.Set(1));
+        var error = Assert.Throws<GpuiException>(() => signal.Set(1));
         Assert.Same(failing.Session.Failure, error);
         Assert.Equal(artifact, Assert.Single(Assert.Single(healthy.ArtifactBatches)).artifact);
         Assert.Null(healthy.Session.Failure);
@@ -243,7 +243,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     public void SignalFailureInAnEventStillFlushesHealthyItems(bool failItemFlush)
     {
         var signal = new Signal<int>(0);
-        var application = new GpuiApplication();
+        var application = new Application();
         using var healthyItems = new SessionFixture(
             new ProbeView { DuringItem = _ => _ = signal.Value },
             application
@@ -324,7 +324,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference[] RetireSignalConsumer(Signal<int> signal)
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         using var fixture = new SessionFixture(
             new ProbeView
             {
@@ -893,7 +893,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [Fact]
     public void FaultInOneWindowDoesNotStopAnotherWindow()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         using var first = new SessionFixture(new ProbeView(), application);
         using var second = new SessionFixture(new ProbeView(), application);
         first.Render();
@@ -937,7 +937,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [Fact]
     public void AllWindowsShareTheActualApplicationCallbackThread()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         using var first = new SessionFixture(new ProbeView(), application);
         using var second = new SessionFixture(new ProbeView(), application);
         first.Render();
@@ -1178,7 +1178,7 @@ public sealed unsafe partial class RuntimeExecutionTests
             ulong,
             List<(uint Owner, ResourceCommand Command)>
         > ResourceCalls = new();
-        private readonly GpuiDotnetApiV3* _api;
+        private readonly NativeApi* _api;
         private readonly ulong _id;
         internal ProbeView View { get; }
         internal ManagedSession Session { get; }
@@ -1206,16 +1206,16 @@ public sealed unsafe partial class RuntimeExecutionTests
 
         internal SessionFixture(
             ProbeView? view,
-            GpuiApplication? application = null,
+            Application? application = null,
             RootViewDeclaration? declaration = null,
-            GpuiWindow? window = null
+            Window? window = null
         )
         {
             View = view!;
             _id = checked((ulong)Interlocked.Increment(ref _nextId));
             NotificationCounts[_id] = 0;
             ArtifactCalls[_id] = [];
-            _api = (GpuiDotnetApiV3*)NativeMemory.AllocZeroed((nuint)sizeof(GpuiDotnetApiV3));
+            _api = (NativeApi*)NativeMemory.AllocZeroed((nuint)sizeof(NativeApi));
             _api->notify_view = &Notify;
             _api->invalidate_artifacts = &InvalidateArtifacts;
             _api->dispatch_command = &DispatchResource;
@@ -1223,9 +1223,9 @@ public sealed unsafe partial class RuntimeExecutionTests
                 .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
                 .Single();
             var runtime = (NativeRuntime)
-                constructor.Invoke([Pointer.Box(_api, typeof(GpuiDotnetApiV3*)), null]);
+                constructor.Invoke([Pointer.Box(_api, typeof(NativeApi*)), null]);
             Session = declaration is null
-                ? new ManagedSession(runtime, application ?? new GpuiApplication(), _id, view!)
+                ? new ManagedSession(runtime, application ?? new Application(), _id, view!)
                 : new ManagedSession(runtime, application!, _id, declaration, window!);
             Assert.True(NativeRegistry.Sessions.TryAdd(_id, Session));
         }

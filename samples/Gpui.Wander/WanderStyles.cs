@@ -30,7 +30,7 @@ internal readonly record struct WanderButtonStyle(
             .BorderColor(Border);
 }
 
-internal readonly record struct WanderCardStyle(GpuiTheme Theme) : IGpuiElementStyle<DivTag>
+internal readonly record struct WanderCardStyle(Theme Theme) : IGpuiElementStyle<DivTag>
 {
     public Element<DivTag> Apply(Element<DivTag> card) =>
         card.Padding(Px(14))
@@ -40,7 +40,7 @@ internal readonly record struct WanderCardStyle(GpuiTheme Theme) : IGpuiElementS
             .BorderColor(Theme.Colors.BorderVariant);
 }
 
-internal readonly record struct WanderFieldStyle(GpuiTheme Theme) : IGpuiElementStyle<InputTag>
+internal readonly record struct WanderFieldStyle(Theme Theme) : IGpuiElementStyle<InputTag>
 {
     public Element<InputTag> Apply(Element<InputTag> input) =>
         input
@@ -51,7 +51,7 @@ internal readonly record struct WanderFieldStyle(GpuiTheme Theme) : IGpuiElement
             .SelectionColor(Theme.Colors.InfoBackground);
 }
 
-internal readonly record struct WanderGoalStyle(GpuiTheme Theme) : IGpuiElementStyle<SliderTag>
+internal readonly record struct WanderGoalStyle(Theme Theme) : IGpuiElementStyle<SliderTag>
 {
     public Element<SliderTag> Apply(Element<SliderTag> slider) =>
         slider
@@ -112,13 +112,13 @@ internal static class WanderStyles
     );
 
     internal static WanderButtonStyle Button(
-        GpuiTheme theme,
+        Theme theme,
         WanderButtonVariant variant = WanderButtonVariant.Standard,
         bool selected = false
     )
     {
         var colors = theme.Colors;
-        var dark = theme.Appearance == GpuiThemeAppearance.Dark;
+        var dark = theme.Appearance == ThemeAppearance.Dark;
         return variant switch
         {
             WanderButtonVariant.Primary => new(
@@ -172,11 +172,11 @@ internal static class WanderStyles
         };
     }
 
-    internal static WanderCardStyle Card(GpuiTheme theme) => new(theme);
+    internal static WanderCardStyle Card(Theme theme) => new(theme);
 
-    internal static WanderFieldStyle Field(GpuiTheme theme) => new(theme);
+    internal static WanderFieldStyle Field(Theme theme) => new(theme);
 
-    internal static WanderGoalStyle Goal(GpuiTheme theme) => new(theme);
+    internal static WanderGoalStyle Goal(Theme theme) => new(theme);
 
     internal static string TagLabel(PlaceTag tag) =>
         tag switch
@@ -186,7 +186,7 @@ internal static class WanderStyles
             _ => "City",
         };
 
-    internal static Color AvatarColor(int id, GpuiThemeColors colors) =>
+    internal static Color AvatarColor(int id, ThemeColors colors) =>
         (id % 6) switch
         {
             0 => colors.Accent,

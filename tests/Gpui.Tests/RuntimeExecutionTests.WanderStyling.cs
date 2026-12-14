@@ -10,7 +10,7 @@ public sealed unsafe partial class RuntimeExecutionTests
     [Fact]
     public void WanderTabsInheritNavigationForegroundAcrossSelectionAndThemeChanges()
     {
-        var application = new GpuiApplication();
+        var application = new Application();
         var spec = Travel.WanderShellView.Spec();
         var window = application.OpenWindow(spec);
         using var fixture = new SessionFixture(

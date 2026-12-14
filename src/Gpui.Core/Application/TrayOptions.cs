@@ -1,15 +1,20 @@
 namespace Gpui;
 
+public readonly record struct TrayItem(string Label, Action Callback)
+{
+    public static TrayItem Command(string label, Action callback) => new(label, callback);
+}
+
 /// <summary>A Windows notification icon. Left-click invokes the first item and right-click opens the menu.</summary>
-public sealed class GpuiTray
+public sealed class TrayOptions
 {
     public required string Tooltip { get; init; }
 
     /// <summary>Optional .ico path. Windows supplies the default icon if loading fails.</summary>
     public string? IconPath { get; init; }
-    public required IReadOnlyList<(string Label, Action Callback)> Items { get; init; }
+    public required IReadOnlyList<TrayItem> Items { get; init; }
 
-    internal GpuiTray Snapshot()
+    internal TrayOptions Snapshot()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Tooltip);
         ArgumentNullException.ThrowIfNull(Items);
@@ -40,7 +45,7 @@ public sealed class GpuiTray
         }
         if (size > 1_048_576)
             throw new ArgumentException("Tray payload exceeds 1 MiB.", nameof(Items));
-        return new GpuiTray
+        return new TrayOptions
         {
             Tooltip = Tooltip,
             IconPath = IconPath,

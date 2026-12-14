@@ -25,28 +25,28 @@ public readonly unsafe ref partial struct RenderContext
     internal RenderArenaOwner Storage => _arena;
     private readonly IViewRenderer? _views;
     private readonly ViewBase? _owner;
-    private readonly GpuiTheme _theme;
+    private readonly Theme _theme;
 
     internal RenderContext(
         RenderArenaOwner arena,
         IViewRenderer? views = null,
         ViewBase? owner = null,
-        GpuiTheme? theme = null
+        Theme? theme = null
     )
     {
         _storage = arena;
         _generation = arena.NativeArena->Generation;
         _views = views;
         _owner = owner;
-        _theme = theme ?? GpuiTheme.Default;
+        _theme = theme ?? Theme.Default;
     }
 
     internal RenderArena* NativeArena => _arena.NativeArena;
 
     /// <summary>
-    /// The active application theme. Element-only contexts use <see cref="GpuiTheme.Default"/>.
+    /// The active application theme. Element-only contexts use <see cref="Theme.Default"/>.
     /// </summary>
-    public GpuiTheme Theme => _theme;
+    public Theme Theme => _theme;
 
     internal ViewBase EventBindingOwner =>
         ViewEventRegistry.CurrentEventBindingOwner
