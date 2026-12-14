@@ -15,16 +15,20 @@ public enum WindowTitleBarStyle : ushort
     Hidden,
 }
 
-/// <summary>Native window state selected when the window first opens.</summary>
+/// <summary>
+/// Window size mode, used for <see cref="WindowOptions.InitialState"/>, saved placement and
+/// <see cref="WindowPresentation.State"/>. Minimizing is not a separate state: a minimized
+/// window keeps reporting the mode it restores to.
+/// </summary>
 public enum WindowState : ushort
 {
-    /// <summary>Open at the requested content size and position.</summary>
+    /// <summary>Restored bounds.</summary>
     Normal,
 
-    /// <summary>Open maximized, retaining the requested bounds for restore.</summary>
+    /// <summary>Maximized, retaining the restore bounds.</summary>
     Maximized,
 
-    /// <summary>Open fullscreen, retaining the requested bounds for restore.</summary>
+    /// <summary>Fullscreen, retaining the restore bounds.</summary>
     Fullscreen,
 }
 

@@ -9,7 +9,16 @@ public enum WindowLifecycle
     Failed,
 }
 
-/// <summary>Last observed presentation. Visibility indicates whether GPUI can present frames.</summary>
+/// <summary>
+/// One consistent sample of a window's last observed presentation.
+/// </summary>
+/// <param name="State">Size mode. A minimized window reports the mode it restores to.</param>
+/// <param name="IsActive">Whether the window has keyboard activation.</param>
+/// <param name="IsVisible">
+/// Whether GPUI can present frames. False while hidden to the tray, and on platforms that
+/// report it, while minimized or fully obscured.
+/// </param>
+/// <param name="IsHiddenToTray">Whether the window is hidden behind the tray icon.</param>
 public readonly record struct WindowPresentation(
     WindowState State,
     bool IsActive,
@@ -57,10 +66,8 @@ public sealed class Window
             _ => WindowLifecycle.Pending,
         };
 
+    /// <summary>Samples the native presentation. Pending and closed windows return the default.</summary>
     public WindowPresentation Presentation => IsOpen ? _application.Presentation(Id) : default;
-    public bool IsActive => Presentation.IsActive;
-    public bool IsVisible => Presentation.IsVisible;
-    public WindowState State => Presentation.State;
     public bool IsClosed => Volatile.Read(ref _closed) != 0;
 
     /// <summary>True after the native window opens and before it closes.</summary>
@@ -100,20 +107,29 @@ public sealed class Window
     internal GpuiWindowSnapshot Snapshot { get; set; }
     internal volatile bool CloseRequested;
 
+    // Commands issued before the host attaches. Guarded by the application model lock and
+    // replayed in order right after this window's open request.
+    internal List<Action<IGpuiApplicationHost>>? PendingCommands;
+
+    // Window commands are accepted from creation until close and apply in call order after the
+    // window opens. Show, SetTitle and Resize issued before Run change the open request itself.
+
+    /// <summary>Closes the window. Before Run the window is discarded without opening.</summary>
     public void Close() => _application.CloseWindow(this);
 
-    /// <summary>Restore a window hidden in the tray and activate it.</summary>
-    public void Show() => Activate();
+    /// <summary>
+    /// Shows and activates the window, restoring it from the tray. Before Run this cancels
+    /// <see cref="WindowOptions.StartHidden"/> and makes it the activated initial window.
+    /// </summary>
+    public void Show() => _application.ActivateWindow(this);
 
-    public void Activate() => _application.ActivateWindow(this);
-
-    /// <summary>Minimizes an already-open native window.</summary>
+    /// <summary>Minimizes the window. Before Run this applies once the window opens.</summary>
     public void Minimize() => _application.MinimizeWindow(this);
 
-    /// <summary>Toggles an already-open native window between maximized and restored bounds.</summary>
+    /// <summary>Toggles between maximized and restored bounds.</summary>
     public void ToggleMaximize() => _application.ToggleMaximizeWindow(this);
 
-    /// <summary>Toggles fullscreen for an already-open native window.</summary>
+    /// <summary>Toggles fullscreen.</summary>
     public void ToggleFullscreen() => _application.ToggleFullscreenWindow(this);
 
     /// <summary>Shows or replaces a window-owned notification.</summary>
@@ -133,6 +149,7 @@ public sealed class Window
     internal void MarkClosed(bool failed = false)
     {
         Interlocked.Exchange(ref _rootDeclaration, null);
+        PendingCommands = null;
         Volatile.Write(ref _closed, failed ? 2 : 1);
     }
 

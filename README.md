@@ -289,14 +289,13 @@ var window = application.OpenWindow(
     }
 );
 
-// Later, after the native window opens:
 window.SetTitle("Renamed document");
 window.Resize(new(1000, 720));
-window.Activate();
+window.Show();
 ```
 
-Window commands such as `ToggleFullscreen()` and `ToggleMaximize()` act on an already-open
-native window.
+Window commands are accepted from creation until close and apply in call order once the window
+opens. Before `Run`, `Show()`, `SetTitle()` and `Resize()` change the window's open request.
 
 `window.ShowToast(new Toast("save", "File saved"))` posts a window notification. Posting the
 same ID replaces it; `DismissToast(id)` and `ClearToasts()` close notifications without changing

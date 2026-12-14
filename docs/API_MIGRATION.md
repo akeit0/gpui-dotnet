@@ -41,7 +41,9 @@ The static `Application.Run(root, options, applicationOptions)` takes `Applicati
 | `window.Resize(w, h)` | `window.Resize(new(w, h))` |
 | `GpuiWindowPlacement` | `WindowPlacement` with nested `Position`, `Size` and `State`. Migrate saved JSON or reset it. |
 | `app.SetMenuBar(...)` | `app.Menus.Set(...)` |
-| `app.SetImageCacheBudget(...)`, `app.EvictImage(path)` | `app.Images.SetBudget(...)`, `app.Images.Evict(path)` |
+| `app.SetImageCacheBudget(bytes, entries)`, `app.EvictImage(path)` | `app.Images.SetBudget(new ImageCacheBudget(bytes, entries))`, `app.Images.Evict(path)`. Use null instead of zero for no entry limit. |
+| `window.Activate()` | `window.Show()` |
+| `window.IsActive`, `IsVisible`, `State` | `window.Presentation` |
 | `app.SetTray(...)`, `GpuiTray` | `app.Tray.Set(new TrayOptions { ... })`, `app.Tray.Remove()` |
 | `GpuiToast`, `GpuiMenu`, `GpuiMenuItem` | `Toast`, `Menu`, `MenuItem` |
 | `GpuiTitleBar`, `GpuiTitleBarOptions` | `TitleBar`, `TitleBarOptions` |
@@ -51,8 +53,9 @@ The static `Application.Run(root, options, applicationOptions)` takes `Applicati
 
 `window.Lifecycle` tracks Pending, Open, Closing, Closed and Failed. Read `window.Presentation`
 once for a consistent sample of state, activation, visibility and whether the window is hidden to
-the tray. Visibility reflects GPUI's ability to present frames. A minimized or obscured window
-can remain open. A pending or closed window returns the default presentation.
+the tray. Visibility reflects GPUI's ability to present frames. A minimized window reports the
+state it restores to, and a minimized or obscured window can remain open. A pending or closed
+window returns the default presentation.
 
 ```csharp
 app.Tray.Set(new TrayOptions
@@ -70,6 +73,10 @@ Removing the tray restores hidden windows. `app.Capabilities` loads the host sel
 `ApplicationOptions.Runtime`, which `Run` then uses. Check `NativeMenus` for system menu
 integration and `Supports(requirement)` for an extension's ID, version and schema hash. On Windows the executable must activate
 [Common Controls v6](PACKAGING.md#windows-application-manifest).
+
+Window commands are accepted from creation until close. Commands issued before `Run` replay in
+call order right after their window opens; `Show`, `SetTitle` and `Resize` change the open
+request itself.
 
 ## Controller lifetime and failures
 

@@ -313,6 +313,7 @@ public sealed partial class Application
         lock (_ingressGate)
         {
             GpuiWindowOpenRequest[] requests;
+            List<Action<IGpuiApplicationHost>>?[] pending;
             lock (_gate)
             {
                 if (_state != ApplicationState.Running || _host is not null)
@@ -325,6 +326,12 @@ public sealed partial class Application
                     .Values.Where(window => !window.IsClosed && !window.CloseRequested)
                     .Select(window => new GpuiWindowOpenRequest(window, window.Snapshot))
                     .ToArray();
+                pending = new List<Action<IGpuiApplicationHost>>?[requests.Length];
+                for (var index = 0; index < requests.Length; index++)
+                {
+                    pending[index] = requests[index].Window.PendingCommands;
+                    requests[index].Window.PendingCommands = null;
+                }
             }
             host.SetTheme(Theme);
             if (ImageCacheBudgetSnapshot() is { } budget)
@@ -336,8 +343,13 @@ public sealed partial class Application
                 host.SetTray(tray);
                 Tray.Pending = null;
             }
-            foreach (var request in requests)
-                host.OpenWindow(request.Window, request.Snapshot);
+            for (var index = 0; index < requests.Length; index++)
+            {
+                host.OpenWindow(requests[index].Window, requests[index].Snapshot);
+                // Native applies commands in order after the open completes.
+                foreach (var command in pending[index] ?? [])
+                    command(host);
+            }
             lock (_gate)
                 _host = host;
         }

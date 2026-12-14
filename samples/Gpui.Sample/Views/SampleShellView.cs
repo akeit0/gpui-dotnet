@@ -40,7 +40,7 @@ internal sealed partial class SampleShellView : View
         );
         window.SetTitle($"GPUI.NET Companion — Window {window.Id}");
         window.Resize(new(860, 620));
-        window.Activate();
+        window.Show();
     }
 
     private void OpenCustomTitleBarWindow()

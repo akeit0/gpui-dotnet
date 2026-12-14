@@ -53,10 +53,10 @@ Details:
 
 ## Managed setting
 
-`application.Images.SetBudget(ulong maxBytes, ulong maxEntries)` overrides the spill
-tier process-wide; omitting it keeps the native defaults above. A zero byte budget disables
-the spill tier (pure live-set, minimal memory); a zero entry count leaves the entry count
-uncapped. The value is remembered before `Run` and forwarded when the native host attaches,
+`application.Images.SetBudget(ImageCacheBudget budget)` overrides the spill tier
+process-wide; omitting it keeps `ImageCacheBudget.Default`, the native defaults above.
+`ImageCacheBudget.LiveOnly` (zero bytes) disables the spill tier. A null `MaxEntries` removes
+the count backstop; zero entries is rejected. The value is remembered before `Run` and forwarded when the native host attaches,
 and all windows reconcile on their next render so a shrunken budget trims promptly. There is
 intentionally no per-image retain option: anything the snapshot declares is pinned, so an app
 that wants an image kept simply keeps its node mounted.

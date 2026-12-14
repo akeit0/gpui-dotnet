@@ -102,8 +102,9 @@ public sealed partial class Application
         SendToOpenWindow(window, send, static (host, id, send) => send(host, id));
 
     /// <summary>
-    /// Sends a command that needs a running host. The ingress gate orders it after earlier
-    /// commands without holding the model lock across the native call.
+    /// Sends a window command, or queues it for replay after the window's open request when the
+    /// host has not attached. The ingress gate orders it after earlier commands without holding
+    /// the model lock across the native call.
     /// </summary>
     private void SendToOpenWindow<TState>(
         Window window,
@@ -114,13 +115,17 @@ public sealed partial class Application
         lock (_ingressGate)
         {
             Interop.Internal.ApplicationExecution.AssertEffectsAllowed();
-            IGpuiApplicationHost host;
+            IGpuiApplicationHost? host;
             lock (_gate)
             {
                 ValidateOpenWindow(window);
-                host =
-                    _host
-                    ?? throw new InvalidOperationException("The native window has not opened yet.");
+                host = _host;
+                if (host is null)
+                {
+                    var id = window.Id;
+                    (window.PendingCommands ??= []).Add(pending => send(pending, id, state));
+                    return;
+                }
             }
             send(host, window.Id, state);
         }

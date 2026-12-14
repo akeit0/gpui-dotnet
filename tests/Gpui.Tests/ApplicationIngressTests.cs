@@ -23,13 +23,15 @@ public sealed class ApplicationIngressTests
         Assert.True(app.NativeWindowOpened(window.Id));
         Assert.Equal(WindowLifecycle.Open, window.Lifecycle);
         host.Bits = 1 | 4 | 8;
-        Assert.True(window.IsVisible);
-        Assert.True(window.IsActive);
-        Assert.Equal(WindowState.Maximized, window.State);
+        Assert.Equal(
+            new WindowPresentation(WindowState.Maximized, true, true, false),
+            window.Presentation
+        );
         host.Bits |= 16;
-        Assert.True(window.Presentation.IsHiddenToTray);
-        Assert.False(window.IsVisible);
-        Assert.False(window.IsActive);
+        Assert.Equal(
+            new WindowPresentation(WindowState.Maximized, false, false, true),
+            window.Presentation
+        );
         window.Close();
         Assert.Equal(WindowLifecycle.Closing, window.Lifecycle);
         app.NativeWindowClosed(window.Id);
@@ -57,7 +59,7 @@ public sealed class ApplicationIngressTests
         var window = app.OpenWindow(Probe.Spec());
         var snapshot = window.Snapshot;
         var original = app.Theme;
-        app.Images.SetBudget(10, 2);
+        app.Images.SetBudget(new(10, 2));
         MarkRunning(app);
         var host = new Host();
         app.AttachHost(host);
@@ -67,7 +69,7 @@ public sealed class ApplicationIngressTests
         Assert.Throws<InvalidOperationException>(() =>
             app.SetTheme(Theme.CreateDefault(ThemeAppearance.Dark))
         );
-        Assert.Throws<InvalidOperationException>(() => app.Images.SetBudget(20, 1));
+        Assert.Throws<InvalidOperationException>(() => app.Images.SetBudget(new(20, 1)));
         Assert.Throws<InvalidOperationException>(() => window.Resize(new(800, 600)));
         Assert.Throws<InvalidOperationException>(() => window.SetTitle("Rejected"));
         Assert.Same(original, app.Theme);
@@ -98,6 +100,36 @@ public sealed class ApplicationIngressTests
         Assert.True(fixedWindow.ValidateAndSnapshot().FixedSize);
         Assert.Throws<ArgumentException>(() =>
             new WindowOptions { Resizable = false, MinimumSize = new(10, 10) }.ValidateAndSnapshot()
+        );
+    }
+
+    [Fact]
+    public void CommandsBeforeRunReplayInOrderAfterTheirWindowOpens()
+    {
+        var app = new Application();
+        var first = app.OpenWindow(Probe.Spec());
+        var second = app.OpenWindow(Probe.Spec());
+        second.ToggleFullscreen();
+        first.ShowToast(new Toast("save", "Saved"));
+        first.DismissToast("save");
+        second.ClearToasts();
+        var host = new Host();
+        MarkRunning(app);
+        app.AttachHost(host);
+        Assert.Null(first.PendingCommands);
+        Assert.Null(second.PendingCommands);
+        Assert.Equal(
+            new[]
+            {
+                "theme",
+                $"open:{first.Id}",
+                $"toast:{first.Id}",
+                $"dismiss-toast:{first.Id}:save",
+                $"open:{second.Id}",
+                $"fullscreen:{second.Id}",
+                $"clear-toasts:{second.Id}",
+            },
+            host.Commands
         );
     }
 
@@ -140,7 +172,7 @@ public sealed class ApplicationIngressTests
         var application = new Application();
         var first = application.OpenWindow(Probe.Spec());
         var second = application.OpenWindow(Probe.Spec());
-        application.Images.SetBudget(100, 4);
+        application.Images.SetBudget(new(100, 4));
         var host = new Host();
         using var opening = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
@@ -169,12 +201,12 @@ public sealed class ApplicationIngressTests
                     producing.Set();
                     second.SetTitle("Updated");
                     second.Resize(new(900, 600));
-                    second.Activate();
+                    second.Show();
                     second.ToggleFullscreen();
                     second.ShowToast(new Toast("save", "Saved"));
                     second.DismissToast("save");
                     second.ClearToasts();
-                    application.Images.SetBudget(200, 8);
+                    application.Images.SetBudget(new(200, 8));
                     application.SetTheme(Theme.Default);
                     second.Close();
                 },
@@ -221,7 +253,7 @@ public sealed class ApplicationIngressTests
         var remaining = application.OpenWindow(Probe.Spec());
         cancelled.Close();
         remaining.SetTitle("Latest");
-        application.Images.SetBudget(123, 5);
+        application.Images.SetBudget(new(123, 5));
         MarkRunning(application);
         var host = new Host();
         application.AttachHost(host);

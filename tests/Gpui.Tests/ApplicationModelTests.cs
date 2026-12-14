@@ -294,16 +294,18 @@ public sealed class ApplicationModelTests
         Assert.Equal(WindowTitleBarStyle.System, window.Snapshot.TitleBarStyle);
         Assert.Equal(WindowState.Normal, window.Snapshot.InitialState);
         Assert.Null(window.Snapshot.MinimumWidth);
-        Assert.Throws<InvalidOperationException>(window.Minimize);
-        Assert.Throws<InvalidOperationException>(window.ToggleMaximize);
-        Assert.Throws<InvalidOperationException>(window.ToggleFullscreen);
-        Assert.Throws<InvalidOperationException>(() => window.ShowToast(new Toast("id", "Title")));
-        Assert.Throws<InvalidOperationException>(() => window.DismissToast("id"));
-        Assert.Throws<InvalidOperationException>(window.ClearToasts);
+        window.Minimize();
+        window.ToggleMaximize();
+        window.ToggleFullscreen();
+        window.ShowToast(new Toast("id", "Title"));
+        window.DismissToast("id");
+        window.ClearToasts();
+        Assert.Equal(6, window.PendingCommands?.Count);
 
         window.Close();
 
         Assert.True(window.IsClosed);
+        Assert.Null(window.PendingCommands);
         Assert.Equal(0, ProbeView.Constructions);
         window.Close();
         Assert.Throws<InvalidOperationException>(application.Run);
@@ -373,9 +375,19 @@ public sealed class ApplicationModelTests
 
         Assert.Null(application.ImageCacheBudgetSnapshot());
 
-        application.Images.SetBudget(1024, 8);
+        application.Images.SetBudget(new(1024, 8));
 
         Assert.Equal((1024UL, 8UL), application.ImageCacheBudgetSnapshot());
+
+        // Native encodes "no count limit" as zero entries.
+        application.Images.SetBudget(new(2048));
+        Assert.Equal((2048UL, 0UL), application.ImageCacheBudgetSnapshot());
+        application.Images.SetBudget(ImageCacheBudget.LiveOnly);
+        Assert.Equal((0UL, 0UL), application.ImageCacheBudgetSnapshot());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            application.Images.SetBudget(new(1024, 0))
+        );
+        Assert.Equal((0UL, 0UL), application.ImageCacheBudgetSnapshot());
     }
 
     [Fact]

@@ -7,14 +7,19 @@ public sealed class ApplicationImages
     internal ApplicationImages(Application app) => _app = app;
 
     /// <summary>
-    /// Overrides the native image-cache spill budget: recently-visible images kept decoded
-    /// past their live range. A zero <paramref name="maxBytes"/> disables the spill tier
-    /// (pure live-set, minimal memory); a zero <paramref name="maxEntries"/> leaves the entry
-    /// count uncapped. Omitting this call keeps the native defaults (100 MiB, 64 entries).
-    /// Existing windows reconcile on their next render so a shrunken budget trims promptly.
+    /// Replaces the process-wide image-cache budget. Omitting this call keeps
+    /// <see cref="ImageCacheBudget.Default"/>. Existing windows trim on their next render.
     /// </summary>
-    public void SetBudget(ulong maxBytes, ulong maxEntries)
+    public void SetBudget(ImageCacheBudget budget)
     {
+        if (budget.MaxEntries == 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(budget),
+                "MaxEntries must be positive. Use null for no count limit or ImageCacheBudget.LiveOnly."
+            );
+        // Native encodes "no count limit" as zero entries.
+        var maxBytes = budget.MaxBytes;
+        var maxEntries = budget.MaxEntries ?? 0;
         _app.Publish(
             host => host?.SetImageCacheBudget(maxBytes, maxEntries),
             _ => Budget = (maxBytes, maxEntries)
