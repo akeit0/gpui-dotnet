@@ -379,9 +379,10 @@ flags and a nonzero generation. Tray actions use `menu_action` with IDs allocate
 removal with 21. Only older generations of that surface retire. Failed submissions leave the
 previous callbacks live.
 The application installs the pending icon before opening its initial windows.
-If the shell rejects the icon, for example before the taskbar exists at logon, the tray stays
-installed and the icon is added on `TaskbarCreated` or a periodic retry. Only failure to create the
-tray owner is reported as an application status.
+If the shell rejects the icon, Windows retries up to five times at two-second intervals.
+Exhaustion or a timer creation failure restores all tray-hidden windows and disables hidden
+startup until the shell accepts the icon. The owner remains available for `TaskbarCreated`.
+Only failure to create the tray owner is reported as an application status.
 
 `ShowToast` (command 13) uses the borrowed byte range as a version 1 payload. Its 24-byte header
 contains six little-endian `u32` fields: version, timeout in milliseconds, ID byte length, title

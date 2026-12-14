@@ -114,7 +114,12 @@ command. Registration precedes the opened callback. Startup captures the queue l
 callback returns. It drains exactly that many commands before activation and readiness.
 Commands submitted by an opened handler wait for the regular loop. Continuous submissions
 cannot indefinitely delay readiness. The queue holds 4096 commands including startup settings.
-A full application queue returns status `-43` and leaves the rejected change unapplied.
+Before attachment, managed code counts one slot for the theme, one per window, each queued
+window command and one each for a configured image budget, menu and tray. A tray request
+reserves a slot even before the host's capabilities are known. Replacing a setting reuses its
+slot. Closing a pending window releases its open request and all its queued commands.
+A full queue rejects the new call with `QueueFull` (status `-43`) and leaves the model intact.
+A native rejection during startup preserves the original command exception.
 
 | Operation | Thread contract |
 | --- | --- |

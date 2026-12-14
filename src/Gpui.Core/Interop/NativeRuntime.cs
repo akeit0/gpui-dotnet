@@ -316,6 +316,11 @@ public sealed unsafe class NativeRuntime
             }
         }
 
+        // ApplicationStarted returns a callback sentinel. Preserve the original
+        // rejection, including its command, target and status domain.
+        if (status == -122 && managedApplication.Failure is GpuiException rejection)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(rejection).Throw();
+
         if (status != 0)
         {
             throw new GpuiException(

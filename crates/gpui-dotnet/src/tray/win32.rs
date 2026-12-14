@@ -28,6 +28,29 @@ impl Drop for WindowClass {
 const NOTIFY: u32 = WM_APP + 1;
 const RETRY_TIMER: usize = 1;
 const RETRY_MS: u32 = 2000;
+const MAX_RETRIES: u8 = 5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IconState {
+    Waiting(u8),
+    Visible,
+    Unavailable,
+}
+
+impl IconState {
+    fn failed(self, schedule: impl FnOnce() -> bool) -> Self {
+        let attempts = match self {
+            Self::Visible => 0,
+            Self::Waiting(count) => count,
+            Self::Unavailable => return Self::Unavailable,
+        };
+        if attempts < MAX_RETRIES && schedule() {
+            Self::Waiting(attempts + 1)
+        } else {
+            Self::Unavailable
+        }
+    }
+}
 
 // All shell operations run on the GPUI thread. Never borrow these across a
 // Windows call (especially the nested message loop in TrackPopupMenu).
@@ -40,9 +63,7 @@ struct Tray {
     _class: Rc<WindowClass>,
     data: NOTIFYICONDATAW,
     owns_icon: bool,
-    // False while the shell has not accepted the icon, for example before
-    // Explorer's taskbar exists at logon. The owner retries until it is added.
-    added: Cell<bool>,
+    icon: Cell<IconState>,
     taskbar_created: u32,
     application_id: u64,
     callbacks: ManagedCallbacks,
@@ -62,23 +83,39 @@ impl Drop for Tray {
 }
 
 pub(crate) fn installed() -> bool {
-    ACTIVE.with_borrow(Option::is_some)
+    ACTIVE.with_borrow(|active| {
+        active
+            .as_ref()
+            .is_some_and(|tray| tray.icon.get() != IconState::Unavailable)
+    })
 }
 
 fn icon_visible() -> bool {
-    ACTIVE.with_borrow(|active| active.as_ref().is_some_and(|tray| tray.added.get()))
+    ACTIVE.with_borrow(|active| {
+        active
+            .as_ref()
+            .is_some_and(|tray| tray.icon.get() == IconState::Visible)
+    })
 }
 
 impl Tray {
     /// Adds the icon, or schedules another attempt while the shell is unavailable.
     fn add(&self) {
         unsafe {
-            if Shell_NotifyIconW(NIM_ADD, &self.data).as_bool() {
-                self.added.set(true);
-                let _ = KillTimer(Some(self.data.hWnd), RETRY_TIMER);
+            let state = if Shell_NotifyIconW(NIM_ADD, &self.data).as_bool() {
+                IconState::Visible
             } else {
-                self.added.set(false);
-                let _ = SetTimer(Some(self.data.hWnd), RETRY_TIMER, RETRY_MS, None);
+                self.icon
+                    .get()
+                    .failed(|| SetTimer(Some(self.data.hWnd), RETRY_TIMER, RETRY_MS, None) != 0)
+            };
+            self.icon.set(state);
+            if !matches!(state, IconState::Waiting(_)) {
+                let _ = KillTimer(Some(self.data.hWnd), RETRY_TIMER);
+            }
+            if state == IconState::Unavailable {
+                // Keep the owner for TaskbarCreated, but never strand windows behind a missing icon.
+                restore_all();
             }
         }
     }
@@ -114,32 +151,66 @@ pub(crate) fn forget(id: u64) {
     HIDDEN.with_borrow_mut(|hidden| hidden.remove(&id));
 }
 
-pub(crate) fn restore(id: u64) {
-    if let Some(handle) = HIDDEN.with_borrow_mut(|hidden| hidden.remove(&id)) {
+// A hidden GPUI window may only record zoom as an initial placement. Send the
+// final show mode directly and keep the restore path until Win32 accepts it.
+fn show_hidden(id: u64, show: impl FnOnce(HWND) -> bool) -> bool {
+    let Some(handle) = HIDDEN.with_borrow(|hidden| hidden.get(&id).copied()) else {
+        return false;
+    };
+    if show(handle) {
+        forget(id);
         crate::app_host::tray_hidden(id, false);
-        unsafe {
-            let _ = ShowWindowAsync(handle, SW_SHOW);
+    }
+    true
+}
+
+fn show_window(handle: HWND) -> bool {
+    unsafe {
+        if ShowWindowAsync(handle, SW_SHOW).as_bool() {
+            return true;
         }
+        // The owner thread can still show the window if posting failed.
+        // ShowWindow returns previous visibility, so check the resulting state.
+        let _ = ShowWindow(handle, SW_SHOW);
+        IsWindowVisible(handle).as_bool()
     }
 }
 
-/// Clears the hidden state for a command that shows the window itself.
-pub(crate) fn reveal(id: u64) {
-    if HIDDEN
-        .with_borrow_mut(|hidden| hidden.remove(&id))
-        .is_some()
-    {
-        crate::app_host::tray_hidden(id, false);
-    }
+pub(crate) fn restore(id: u64) {
+    show_hidden(id, show_window);
+}
+
+pub(crate) fn minimize_hidden(id: u64) -> bool {
+    show_hidden(id, |handle| unsafe {
+        ShowWindowAsync(handle, SW_MINIMIZE).as_bool()
+    })
+}
+
+pub(crate) fn toggle_hidden_maximize(id: u64) -> bool {
+    show_hidden(id, |handle| unsafe {
+        let mode = if IsZoomed(handle).as_bool() {
+            SW_RESTORE
+        } else {
+            SW_MAXIMIZE
+        };
+        ShowWindowAsync(handle, mode).as_bool()
+    })
 }
 
 pub(crate) fn remove() {
     drop(ACTIVE.take());
-    for (id, handle) in HIDDEN.take() {
-        crate::app_host::tray_hidden(id, false);
-        unsafe {
-            let _ = ShowWindowAsync(handle, SW_SHOW);
-        }
+    restore_all();
+}
+
+fn restore_all() {
+    restore_all_with(show_window);
+}
+
+fn restore_all_with(mut show: impl FnMut(HWND) -> bool) {
+    // Snapshot only IDs. A Windows call can reenter and close another window.
+    let ids = HIDDEN.with_borrow(|hidden| hidden.keys().copied().collect::<Vec<_>>());
+    for id in ids {
+        show_hidden(id, &mut show);
     }
 }
 
@@ -230,7 +301,7 @@ fn create(
             _class: class,
             data,
             owns_icon: icon.is_some(),
-            added: Cell::new(false),
+            icon: Cell::new(IconState::Waiting(0)),
             taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
             application_id,
             callbacks,
@@ -254,7 +325,7 @@ unsafe extern "system" fn wnd_proc(owner: HWND, message: u32, wp: WPARAM, lp: LP
             if (message != 0 && message == tray.taskbar_created)
                 || (message == WM_TIMER && wp.0 == RETRY_TIMER)
             {
-                if message == WM_TIMER && tray.added.get() {
+                if message == WM_TIMER && !matches!(tray.icon.get(), IconState::Waiting(_)) {
                     unsafe {
                         let _ = KillTimer(Some(owner), RETRY_TIMER);
                     }
@@ -325,5 +396,55 @@ fn popup(tray: &Tray) -> Option<usize> {
         .0;
         let _ = PostMessageW(Some(owner), WM_NULL, WPARAM(0), LPARAM(0));
         (choice as usize).checked_sub(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_show_preserves_tray_restore_path() {
+        let id = u64::MAX - 77;
+        HIDDEN.with_borrow_mut(|hidden| hidden.insert(id, HWND::default()));
+        assert!(show_hidden(id, |_| false));
+        assert!(show_hidden(id, |_| true));
+        assert!(!show_hidden(id, |_| panic!("already shown")));
+    }
+
+    #[test]
+    fn bulk_restore_keeps_only_failed_windows_tracked() {
+        let first = u64::MAX - 78;
+        let second = first - 1;
+        HIDDEN.with_borrow_mut(|hidden| {
+            hidden.insert(first, HWND::default());
+            hidden.insert(second, HWND::default());
+        });
+        let mut attempts = 0;
+        restore_all_with(|_| {
+            attempts += 1;
+            attempts == 1
+        });
+        assert_eq!(attempts, 2);
+        assert_eq!(HIDDEN.with_borrow(HashMap::len), 1);
+        restore_all_with(|_| true);
+        assert!(HIDDEN.with_borrow(HashMap::is_empty));
+    }
+
+    #[test]
+    fn missing_shell_has_bounded_retries_and_timer_failure_falls_back_immediately() {
+        let mut state = IconState::Visible;
+        for count in 1..=MAX_RETRIES {
+            state = state.failed(|| true);
+            assert_eq!(state, IconState::Waiting(count));
+        }
+        assert_eq!(
+            state.failed(|| panic!("retry limit reached")),
+            IconState::Unavailable
+        );
+        assert_eq!(
+            IconState::Waiting(0).failed(|| false),
+            IconState::Unavailable
+        );
     }
 }

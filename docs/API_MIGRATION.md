@@ -74,9 +74,10 @@ Removing the tray restores hidden windows. `app.Capabilities` loads the host sel
 integration and `Supports(requirement)` for an extension's ID, version and schema hash. On Windows the executable must activate
 [Common Controls v6](PACKAGING.md#windows-application-manifest).
 
-Window commands are accepted from creation until close. Commands issued before `Run` replay in
-call order right after their window opens; `Show`, `SetTitle` and `Resize` change the open
-request itself.
+Commands issued before `Run` replay in order after their window opens. `Show`, `SetTitle`
+and `Resize` change the open request itself. The application shares a [4096-command startup
+limit](THREADING.md) across all windows and settings. When full, the call throws
+`GpuiException` with `Code == GpuiErrorCode.QueueFull`. Previously accepted commands still run.
 
 ## Controller lifetime and failures
 

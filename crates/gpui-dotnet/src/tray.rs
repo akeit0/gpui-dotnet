@@ -14,7 +14,12 @@ mod unsupported {
     }
     pub(crate) fn remember_hidden(_: u64, _: &gpui::Window) {}
     pub(crate) fn restore(_: u64) {}
-    pub(crate) fn reveal(_: u64) {}
+    pub(crate) fn minimize_hidden(_: u64) -> bool {
+        false
+    }
+    pub(crate) fn toggle_hidden_maximize(_: u64) -> bool {
+        false
+    }
     pub(crate) fn forget(_: u64) {}
     pub(crate) fn remove() {}
     pub(crate) fn install(

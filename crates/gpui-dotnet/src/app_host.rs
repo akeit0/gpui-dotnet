@@ -1186,16 +1186,16 @@ fn apply_application_command(
             }
         }
         ApplicationCommand::Minimize(window_id) => {
-            if let Some(handle) = managed_window_handle(windows, window_id) {
-                // Minimizing shows a tray-hidden window in the taskbar.
-                crate::tray::reveal(window_id);
+            if let Some(handle) = managed_window_handle(windows, window_id)
+                && !crate::tray::minimize_hidden(window_id)
+            {
                 let _ = handle.update(cx, |_, window, _| window.minimize_window());
             }
         }
         ApplicationCommand::ToggleMaximize(window_id) => {
-            if let Some(handle) = managed_window_handle(windows, window_id) {
-                // Maximize and restore both show a tray-hidden window.
-                crate::tray::reveal(window_id);
+            if let Some(handle) = managed_window_handle(windows, window_id)
+                && !crate::tray::toggle_hidden_maximize(window_id)
+            {
                 let _ = handle.update(cx, |_, window, _| toggle_window_maximize(window));
             }
         }

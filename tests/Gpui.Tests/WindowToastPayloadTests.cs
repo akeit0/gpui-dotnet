@@ -21,6 +21,18 @@ public sealed class WindowToastPayloadTests
     }
 
     [Fact]
+    public void SubmillisecondTimeoutCannotBecomePersistent()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            WindowToastPayload.Encode(new Toast("id", "Title", Timeout: TimeSpan.FromTicks(-1)))
+        );
+        var payload = WindowToastPayload.Encode(
+            new Toast("id", "Title", Timeout: TimeSpan.FromTicks(1))
+        );
+        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(4)));
+    }
+
+    [Fact]
     public void RejectsOversizedFieldsAndTimeout()
     {
         Assert.Throws<ArgumentException>(() => WindowToastPayload.Encode(new Toast("", "Title")));

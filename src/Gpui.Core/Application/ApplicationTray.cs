@@ -21,7 +21,15 @@ public sealed class ApplicationTray
 
     private void UpdateTray(TrayOptions? tray)
     {
-        _app.Publish(host => host?.SetTray(tray), host => Pending = host is null ? tray : null);
+        _app.Publish(
+            host => host?.SetTray(tray),
+            host =>
+            {
+                if (host is null && Pending is null && tray is not null)
+                    _app.RequireStartupSlot("SetTray");
+                Pending = host is null ? tray : null;
+            }
+        );
     }
 
     internal TrayOptions? Pending { get; set; }

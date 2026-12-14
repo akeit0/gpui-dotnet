@@ -22,7 +22,12 @@ public sealed class ApplicationImages
         var maxEntries = budget.MaxEntries ?? 0;
         _app.Publish(
             host => host?.SetImageCacheBudget(maxBytes, maxEntries),
-            _ => Budget = (maxBytes, maxEntries)
+            host =>
+            {
+                if (host is null && Budget is null)
+                    _app.RequireStartupSlot("SetImageBudget");
+                Budget = (maxBytes, maxEntries);
+            }
         );
     }
 

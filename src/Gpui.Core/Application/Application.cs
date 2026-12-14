@@ -82,6 +82,28 @@ public sealed partial class Application
             return Images.Budget;
     }
 
+    private int _pendingCommandCount;
+
+    // Called under _gate before changing the pending model. Theme is always sent.
+    // Reserve a tray slot even before we know whether the selected host supports it.
+    internal void RequireStartupSlot(string operation, ulong targetId = 0)
+    {
+        var used =
+            1
+            + _windows.Count
+            + _pendingCommandCount
+            + (Images.Budget.HasValue ? 1 : 0)
+            + (Menus.Current is null ? 0 : 1)
+            + (Tray.Pending is null ? 0 : 1);
+        if (used >= NativeConstants.ApplicationQueueCapacity)
+            throw new GpuiException(
+                NativeStatusDomain.ApplicationCommand,
+                -43,
+                operation,
+                targetId
+            );
+    }
+
     // Serialize producers without holding the model lock across native calls.
     internal IGpuiApplicationHost? Publish(
         Action<IGpuiApplicationHost?> send,
@@ -162,6 +184,8 @@ public sealed partial class Application
                         "The GPUI application has already stopped."
                     );
                 }
+                if (_host is null)
+                    RequireStartupSlot(nameof(AppCommand.Open), id);
                 if (_host is null && snapshot.Activate)
                 {
                     ClearPendingActivation();
@@ -263,6 +287,7 @@ public sealed partial class Application
                 foreach (var window in _windows.Values)
                     window.MarkClosed(failed && !window.WasOpened);
                 _windows.Clear();
+                _pendingCommandCount = 0;
             }
         }
         Stopped?.Invoke(this);
@@ -351,7 +376,10 @@ public sealed partial class Application
                     command(host);
             }
             lock (_gate)
+            {
+                _pendingCommandCount = 0;
                 _host = host;
+            }
         }
     }
 

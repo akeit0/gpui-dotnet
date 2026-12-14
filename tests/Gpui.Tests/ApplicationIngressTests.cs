@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Gpui;
+using Gpui.Interop;
 
 namespace Gpui.Tests;
 
@@ -102,6 +105,76 @@ public sealed class ApplicationIngressTests
             new WindowOptions { Resizable = false, MinimumSize = new(10, 10) }.ValidateAndSnapshot()
         );
     }
+
+    [Fact]
+    public void PendingQueueIsSharedAndRejectionDoesNotPoisonStartup()
+    {
+        var app = new Application();
+        var first = app.OpenWindow(Probe.Spec());
+        var second = app.OpenWindow(Probe.Spec());
+        second.ToggleFullscreen();
+        // Theme, two opens and the fullscreen command already occupy four slots.
+        for (int i = 4; i < NativeConstants.ApplicationQueueCapacity; i++)
+            first.ClearToasts();
+
+        var rejected = Assert.Throws<GpuiException>(second.ClearToasts);
+        Assert.Equal(GpuiErrorCode.QueueFull, rejected.Code);
+        Assert.Equal(second.Id, rejected.TargetId);
+        Assert.Equal("ClearToasts", rejected.Operation);
+        Assert.Throws<GpuiException>(() => app.OpenWindow(Probe.Spec()));
+        Assert.True(second.Snapshot.Activate);
+        Assert.Throws<GpuiException>(() => app.Images.SetBudget(ImageCacheBudget.LiveOnly));
+        Assert.Throws<GpuiException>(() => app.Menus.Set(new Menu("App")));
+        var tray = new TrayOptions
+        {
+            Tooltip = "App",
+            Items = [TrayItem.Command("Show", first.Show)],
+        };
+        Assert.Throws<GpuiException>(() => app.Tray.Set(tray));
+        second.Close(); // Releases the open and the queued fullscreen command.
+        app.Images.SetBudget(ImageCacheBudget.LiveOnly);
+        app.Images.SetBudget(ImageCacheBudget.Default);
+        app.Tray.Set(tray);
+        app.Tray.Set(tray);
+        app.Tray.Remove();
+        first.ClearToasts();
+        Assert.Throws<GpuiException>(first.Minimize);
+
+        var host = new Host();
+        MarkRunning(app);
+        app.AttachHost(host);
+        Assert.Equal(NativeConstants.ApplicationQueueCapacity, host.Commands.Count);
+    }
+
+    [Fact]
+    public unsafe void NativeStartupRejectionPreservesTheCommandFailure()
+    {
+        var api = new NativeApi
+        {
+            run_application = &Start,
+            dispatch_application_command = &Reject,
+        };
+        var constructor = typeof(NativeRuntime)
+            .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single();
+        var runtime = (NativeRuntime)
+            constructor.Invoke([Pointer.Box(&api, typeof(NativeApi*)), null]);
+        var app = new Application();
+        app.OpenWindow(Probe.Spec());
+        MarkRunning(app);
+        var error = Assert.Throws<GpuiException>(() => runtime.Run(app));
+        Assert.Equal(GpuiErrorCode.QueueFull, error.Code);
+        Assert.Equal(NativeStatusDomain.ApplicationCommand, error.Domain);
+        Assert.Equal(-43, error.Status);
+        Assert.Equal("SetTheme", error.Operation);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int Start(ulong id, ManagedCallbacks* callbacks) =>
+        callbacks->application_started(id);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int Reject(ulong id, NativeApplicationCommand* command) => -43;
 
     [Fact]
     public void CommandsBeforeRunReplayInOrderAfterTheirWindowOpens()

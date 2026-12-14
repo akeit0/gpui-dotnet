@@ -17,7 +17,15 @@ public sealed class ApplicationMenus
                 nameof(menus)
             );
         Menu.Validate(copy, nameof(menus));
-        _app.Publish(host => host?.SetMenuBar(copy), _ => Current = copy);
+        _app.Publish(
+            host => host?.SetMenuBar(copy),
+            host =>
+            {
+                if (host is null && Current is null)
+                    _app.RequireStartupSlot("SetMenuBar");
+                Current = copy;
+            }
+        );
     }
 
     internal Menu[]? Current { get; private set; }
