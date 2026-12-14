@@ -24,7 +24,7 @@ jobs:
           - runner: ubuntu-24.04
             rid: linux-x64
             library: crates/gpui-dotnet/target/release/libgpui_dotnet.so
-          - runner: macos-15
+          - runner: macos-26
             rid: osx-arm64
             library: crates/gpui-dotnet/target/release/libgpui_dotnet.dylib
     runs-on: ${{ matrix.runner }}

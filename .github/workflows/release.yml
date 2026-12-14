@@ -32,7 +32,7 @@ jobs:
           - runner: ubuntu-24.04
             rid: linux-x64
             library: crates/gpui-dotnet/target/release/libgpui_dotnet.so
-          - runner: macos-15
+          - runner: macos-26
             rid: osx-arm64
             library: crates/gpui-dotnet/target/release/libgpui_dotnet.dylib
     runs-on: ${{ matrix.runner }}
@@ -298,7 +298,7 @@ jobs:
   macos-consumer:
     name: Validate osx-arm64 NuGet consumer
     needs: package
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
 
     steps:
