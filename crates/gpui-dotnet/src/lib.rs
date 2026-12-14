@@ -513,13 +513,14 @@ unsafe fn decode_application_command(
             toast: window_toast::parse_post(bytes)?,
         },
         AppCommand::DismissToast => {
-            let toast_id = text()?;
-            if !window_toast::valid_dismiss_id(&toast_id) {
+            // Toast IDs are opaque UTF-8 and follow the same rules as ShowToast.
+            let toast_id = std::str::from_utf8(bytes).map_err(|_| -63)?;
+            if !window_toast::valid_dismiss_id(toast_id) {
                 return Err(-62);
             }
             Message::DismissToast {
                 window_id: id,
-                id: toast_id,
+                id: toast_id.to_owned(),
             }
         }
         AppCommand::ClearToasts => Message::ClearToasts(id),
@@ -832,6 +833,11 @@ mod tests {
         cmd.payload_version = 1;
         cmd.payload_length = 0;
         assert_eq!(send(&cmd), -62);
+        // Any ID ShowToast accepts must also be dismissable.
+        let cmd = packet(AppCommand::DismissToast, 1, b" ");
+        assert_eq!(send(&cmd), -40);
+        let cmd = packet(AppCommand::DismissToast, 1, b"a\0b");
+        assert_eq!(send(&cmd), -40);
         let mut cmd = packet(AppCommand::RemoveTray, 0, &[]);
         assert_eq!(send(&cmd), -62);
         cmd.generation = 1;

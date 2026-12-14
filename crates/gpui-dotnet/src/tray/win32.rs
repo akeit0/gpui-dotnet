@@ -1,7 +1,11 @@
 use super::TrayDescriptor;
 use crate::abi::ManagedCallbacks;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+};
 use windows::{
     Win32::{
         Foundation::*,
@@ -22,6 +26,8 @@ impl Drop for WindowClass {
     }
 }
 const NOTIFY: u32 = WM_APP + 1;
+const RETRY_TIMER: usize = 1;
+const RETRY_MS: u32 = 2000;
 
 // All shell operations run on the GPUI thread. Never borrow these across a
 // Windows call (especially the nested message loop in TrackPopupMenu).
@@ -34,6 +40,9 @@ struct Tray {
     _class: Rc<WindowClass>,
     data: NOTIFYICONDATAW,
     owns_icon: bool,
+    // False while the shell has not accepted the icon, for example before
+    // Explorer's taskbar exists at logon. The owner retries until it is added.
+    added: Cell<bool>,
     taskbar_created: u32,
     application_id: u64,
     callbacks: ManagedCallbacks,
@@ -56,6 +65,25 @@ pub(crate) fn installed() -> bool {
     ACTIVE.with_borrow(Option::is_some)
 }
 
+fn icon_visible() -> bool {
+    ACTIVE.with_borrow(|active| active.as_ref().is_some_and(|tray| tray.added.get()))
+}
+
+impl Tray {
+    /// Adds the icon, or schedules another attempt while the shell is unavailable.
+    fn add(&self) {
+        unsafe {
+            if Shell_NotifyIconW(NIM_ADD, &self.data).as_bool() {
+                self.added.set(true);
+                let _ = KillTimer(Some(self.data.hWnd), RETRY_TIMER);
+            } else {
+                self.added.set(false);
+                let _ = SetTimer(Some(self.data.hWnd), RETRY_TIMER, RETRY_MS, None);
+            }
+        }
+    }
+}
+
 fn hwnd(window: &gpui::Window) -> Option<HWND> {
     match HasWindowHandle::window_handle(window).ok()?.as_raw() {
         RawWindowHandle::Win32(handle) => Some(HWND(handle.hwnd.get() as _)),
@@ -73,7 +101,8 @@ pub(crate) fn try_hide(id: u64, window: &gpui::Window) -> bool {
     let Some(handle) = hwnd(window) else {
         return false;
     };
-    if !installed() || !unsafe { ShowWindowAsync(handle, SW_HIDE).as_bool() } {
+    // A user close must not hide a window while no icon can bring it back.
+    if !icon_visible() || !unsafe { ShowWindowAsync(handle, SW_HIDE).as_bool() } {
         return false;
     }
     HIDDEN.with_borrow_mut(|hidden| hidden.insert(id, handle));
@@ -91,6 +120,16 @@ pub(crate) fn restore(id: u64) {
         unsafe {
             let _ = ShowWindowAsync(handle, SW_SHOW);
         }
+    }
+}
+
+/// Clears the hidden state for a command that shows the window itself.
+pub(crate) fn reveal(id: u64) {
+    if HIDDEN
+        .with_borrow_mut(|hidden| hidden.remove(&id))
+        .is_some()
+    {
+        crate::app_host::tray_hidden(id, false);
     }
 }
 
@@ -191,12 +230,15 @@ fn create(
             _class: class,
             data,
             owns_icon: icon.is_some(),
+            added: Cell::new(false),
             taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
             application_id,
             callbacks,
             descriptor,
         };
-        Shell_NotifyIconW(NIM_ADD, &tray.data).ok()?;
+        // A shell that is not ready yet is not a tray failure. Keep the owner so
+        // TaskbarCreated or the retry timer can add the icon later.
+        tray.add();
         Ok(tray)
     }
 }
@@ -209,9 +251,15 @@ unsafe extern "system" fn wnd_proc(owner: HWND, message: u32, wp: WPARAM, lp: LP
                 remove();
                 return LRESULT(0);
             }
-            if message != 0 && message == tray.taskbar_created {
-                if !unsafe { Shell_NotifyIconW(NIM_ADD, &tray.data).as_bool() } {
-                    remove();
+            if (message != 0 && message == tray.taskbar_created)
+                || (message == WM_TIMER && wp.0 == RETRY_TIMER)
+            {
+                if message == WM_TIMER && tray.added.get() {
+                    unsafe {
+                        let _ = KillTimer(Some(owner), RETRY_TIMER);
+                    }
+                } else {
+                    tray.add();
                 }
                 return LRESULT(0);
             }

@@ -357,7 +357,8 @@ For Resize the payload is two little-endian finite positive floats for width and
 Open flags use bit 0 for optional position, bit 1 for activation, bits 2–3 for `System`, `Custom`,
 or `Hidden` title-bar style, and bits 4–5 for initial state (`Normal`, `Maximized`, or `Fullscreen`).
 Use Windows-only bits 6 (start hidden) and 7 (hide on user close), plus bit 8
-(disable interactive resizing). Both tray options require a live icon to hide a window.
+(disable interactive resizing). Start hidden requires an installed tray. Hide on close
+requires an icon the shell has accepted.
 Explicit Close bypasses the hide policy. Bit 8 excludes a minimum size.
 Bits 9–15 and the fourth value of either two-bit field are rejected. Width, height, and optional
 position are restore bounds when the window opens maximized or fullscreen. Runtime reposition is
@@ -378,6 +379,9 @@ flags and a nonzero generation. Tray actions use `menu_action` with IDs allocate
 removal with 21. Only older generations of that surface retire. Failed submissions leave the
 previous callbacks live.
 The application installs the pending icon before opening its initial windows.
+If the shell rejects the icon, for example before the taskbar exists at logon, the tray stays
+installed and the icon is added on `TaskbarCreated` or a periodic retry. Only failure to create the
+tray owner is reported as an application status.
 
 `ShowToast` (command 13) uses the borrowed byte range as a version 1 payload. Its 24-byte header
 contains six little-endian `u32` fields: version, timeout in milliseconds, ID byte length, title
