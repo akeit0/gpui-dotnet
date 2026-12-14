@@ -11,7 +11,7 @@ dotnet add package GPUI.NET
 ```
 
 The `GPUI.NET` package brings the managed API and the native runtime package family. Native assets
-are supplied for `win-x64`, `linux-x64`, `osx-x64`, and `osx-arm64`.
+are supplied for `win-x64`, `linux-x64`, and `osx-arm64`.
 
 ## Minimal application
 

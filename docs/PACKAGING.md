@@ -15,7 +15,6 @@ GPUI.NET
 GPUI.NET.Native
   ├── GPUI.NET.Native.win-x64
   ├── GPUI.NET.Native.linux-x64
-  ├── GPUI.NET.Native.osx-x64
   └── GPUI.NET.Native.osx-arm64
 ```
 
@@ -29,7 +28,6 @@ exactly one native host under its `runtimes/<rid>/native` path:
 |---|---|
 | `win-x64` | `gpui_dotnet.dll` |
 | `linux-x64` | `libgpui_dotnet.so` |
-| `osx-x64` | `libgpui_dotnet.dylib` |
 | `osx-arm64` | `libgpui_dotnet.dylib` |
 
 `GPUI.NET` is the application-facing meta package. It also carries the Roslyn analyzer so
@@ -78,7 +76,7 @@ Build each native RID on its natural host and stage it with:
 Use the corresponding RID and library name for Linux and macOS. Staged files live under
 `artifacts/native/<rid>/`.
 
-After all four assets are available:
+After all three assets are available:
 
 ```powershell
 ./eng/pack.ps1 -Configuration Release
@@ -148,7 +146,7 @@ fixes, `enhancement` or `feature` for features, `documentation` or `docs` for do
 Commit or pull-request prefixes such as `fix:` are not interpreted by GitHub's native generator
 unless a separate label automation is added.
 
-The `Release` GitHub Actions workflow builds and tests all four native RIDs on their platform
+The `Release` GitHub Actions workflow builds and tests all three native RIDs on their platform
 runners, assembles the package family, and verifies clean local restores and runtime loading on
 Linux, macOS, and Windows, including a file-based `#:package` consumer on Windows. The package version comes from
 `Directory.Build.props`; a release tag must match that version, with an optional leading `v`.

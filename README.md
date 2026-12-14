@@ -34,7 +34,6 @@ schema, and the native ABI may change before a stable release.
 | Platform | Runtime identifier | Release validation |
 | --- | --- | --- |
 | Windows x64 | `win-x64` | Native build plus clean consumer restore/build; Common Controls v6 manifest required by the consuming executable. |
-| macOS x64 | `osx-x64` | Native build plus clean package consumer run; system title bar, traffic lights, and global menu are the default. |
 | macOS ARM64 | `osx-arm64` | Native build plus clean package consumer run; managed title/menu composition can be forced. |
 | Linux x64 | `linux-x64` | Native build plus clean package consumer run; install GPUI's desktop dependencies on the target distribution. |
 
@@ -52,7 +51,7 @@ require a rebuild or restart.
 - Rust and Cargo (CI uses Rust 1.100.1)
 - the platform prerequisites required by GPUI
 
-The repository contains native package targets for `win-x64`, `osx-x64`, `osx-arm64`, and
+The repository contains native package targets for `win-x64`, `osx-arm64`, and
 `linux-x64`. Windows and macOS are the actively exercised desktop environments. macOS builds use
 GPUI runtime shaders, so the Apple command-line development tools are sufficient for shader
 compilation.
