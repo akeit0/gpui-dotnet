@@ -20,13 +20,10 @@ jobs:
         include:
           - runner: windows-latest
             rid: win-x64
-            library: crates/gpui-dotnet/target/release/gpui_dotnet.dll
           - runner: ubuntu-24.04
             rid: linux-x64
-            library: crates/gpui-dotnet/target/release/libgpui_dotnet.so
           - runner: macos-26
             rid: osx-arm64
-            library: crates/gpui-dotnet/target/release/libgpui_dotnet.dylib
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
 
@@ -88,18 +85,20 @@ jobs:
         if: runner.os == 'Windows'
         run: dotnet publish samples/Gpui.Sample/Gpui.Sample.csproj -c Release -r win-x64 -p:PublishAot=true -p:NativeCargoProfile=debug -p:GpuiNativePrebuilt=true
 
-      - name: Build release native asset
+      - name: Verify both RID packages from clean NuGet consumers
+        shell: pwsh
+        run: |
+          ./eng/build-runtimes.ps1 -Rid ${{ matrix.rid }} -Configuration debug
+          ./eng/pack.ps1 -Rid ${{ matrix.rid }} -Configuration Debug
+          ./eng/test-packages.ps1 -Rid ${{ matrix.rid }} -RidOnly
+
+      - name: Build and stage both release runtimes
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
-        run: ./eng/build-native.ps1 -ManifestPath crates/gpui-dotnet/Cargo.toml -Configuration release
+        run: ./eng/build-runtimes.ps1 -Rid ${{ matrix.rid }}
 
       - name: Check generated files are unchanged
         run: git diff --exit-code
-
-      - name: Stage release native asset
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        run: ./eng/stage-native.ps1 -Rid ${{ matrix.rid }} -Library ${{ matrix.library }}
 
       - name: Upload native asset
         if: github.event_name == 'workflow_dispatch'

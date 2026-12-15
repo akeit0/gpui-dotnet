@@ -2,9 +2,6 @@
     <Project Path="src/Gpui/Gpui.csproj" />
     <Project Path="src/Gpui.Core/Gpui.Core.csproj" />
     <Project Path="src/Gpui.Native/Gpui.Native.csproj" />
-    <Project Path="src/Gpui.Native/Gpui.Native.win-x64.csproj" />
-    <Project Path="src/Gpui.Native/Gpui.Native.linux-x64.csproj" />
-    <Project Path="src/Gpui.Native/Gpui.Native.osx-arm64.csproj" />
     <Project Path="src/Gpui.Generators/Gpui.Generators.csproj" />
     <Project Path="src/Gpui.Editor/Gpui.Editor.csproj" />
     <Project Path="src/Gpui.Components/Gpui.Components.csproj" />

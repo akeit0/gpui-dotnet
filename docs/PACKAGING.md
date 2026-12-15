@@ -6,32 +6,42 @@ platform.
 
 ## Package graph
 
-```text
-GPUI.NET
-  ├── GPUI.NET.Core
-  ├── GPUI.NET.Native
-  └── analyzer: Gpui.Generators.dll
+Install the managed API and **one** prebuilt runtime at the same version. No Rust toolchain,
+Cargo or source checkout is needed for NuGet applications.
 
-GPUI.NET.Native
-  ├── GPUI.NET.Native.win-x64
-  ├── GPUI.NET.Native.linux-x64
-  └── GPUI.NET.Native.osx-arm64
+```sh
+dotnet add package GPUI.NET
+dotnet add package GPUI.NET.Runtime
 ```
 
-`GPUI.NET.Core` contains the platform-neutral managed API, application runtime, semantic builders,
-generated ABI layouts, and native loader.
+For GPUI Fast, use `GPUI.NET.Runtime.Fast` as the second package. We recommend trying Fast
+for drawing-heavy applications. Both engines expose the same C# API.
 
-`GPUI.NET.Native` is an aggregate package with no managed implementation. Each RID package contains
-exactly one native host under its `runtimes/<rid>/native` path:
+| Target | Standard GPUI | GPUI Fast |
+| --- | --- | --- |
+| All supported platforms | `GPUI.NET.Runtime` | `GPUI.NET.Runtime.Fast` |
+| Windows x64 | `GPUI.NET.Runtime.win-x64` | `GPUI.NET.Runtime.Fast.win-x64` |
+| Linux x64 | `GPUI.NET.Runtime.linux-x64` | `GPUI.NET.Runtime.Fast.linux-x64` |
+| Apple Silicon | `GPUI.NET.Runtime.osx-arm64` | `GPUI.NET.Runtime.Fast.osx-arm64` |
 
-| RID | Native file |
-|---|---|
-| `win-x64` | `gpui_dotnet.dll` |
-| `linux-x64` | `libgpui_dotnet.so` |
-| `osx-arm64` | `libgpui_dotnet.dylib` |
+An aggregate restores all three platforms for the chosen engine. To download only one binary,
+choose the matching RID-specific package in place of the aggregate. Reusable libraries should
+reference only `GPUI.NET` so the executable can select the engine. Remove any old
+`GPUI.NET.Native` references when upgrading.
 
-`GPUI.NET` is the application-facing meta package. It also carries the Roslyn analyzer so
-`[GpuiView]` and `[GpuiListItem]` work without an additional package reference.
+`GPUI.NET` depends on `GPUI.NET.Core` and includes the Roslyn generator, analyzer and Windows
+manifest targets. Each runtime aggregate depends on exactly three matching RID packages at
+its exact version. Each RID package contains one host in `runtimes/<rid>/native/` and a
+transitive MSBuild marker. Both engines use the same filename on each platform, either
+`gpui_dotnet.dll`, `libgpui_dotnet.so` or `libgpui_dotnet.dylib`.
+
+An executable missing a runtime fails with `GPUIRT001`. Mixed engines fail with `GPUIRT002`,
+including transitive references. An explicit supported target RID without a matching package
+fails with `GPUIRT003`. To supply your own compatible native host, set
+`<GpuiCustomHost>true</GpuiCustomHost>` in your executable project and configure
+`ApplicationOptions.Runtime`. The property bypasses the missing-runtime and RID checks.
+The standard and Fast runtime packages both ship the base host. Optional extension providers
+require a host built with those providers.
 
 The package boundary follows ownership. Core carries View lifetime, semantic rendering, and
 window commands because they share one managed session and native event loop. Optional component
@@ -67,25 +77,29 @@ the Windows SDK unless `GPUI_FXC_PATH` is set explicitly.
 
 ## Release asset staging
 
-Build each native RID on its natural host and stage it with:
+Build each RID on its own platform. For example, on Windows:
 
 ```powershell
-./eng/stage-native.ps1 -Rid win-x64 -Library path/to/gpui_dotnet.dll
+./eng/build-runtimes.ps1 -Rid win-x64
 ```
 
-Use the corresponding RID and library name for Linux and macOS. Staged files live under
-`artifacts/native/<rid>/`.
+The script stages Fast and standard GPUI separately in `artifacts/native/<rid>/Fast/` and
+`artifacts/native/<rid>/Gpui/`. Both builds write the same Cargo output filename, so the first
+binary must be staged before the second build. Use `eng/stage-native.ps1 -Engine Fast` or
+`-Engine Gpui` with `-Rid` and `-Library` for an existing build.
 
-After all three assets are available:
+After collecting all six assets, run:
 
 ```powershell
 ./eng/pack.ps1 -Configuration Release
+./eng/test-packages.ps1 -Rid win-x64
 ```
 
-The pack script refuses to continue when any expected RID asset is missing. It sets
-`BuildGpuiNative=false`, packs the Core project, all RID projects, the native aggregate, and the
-application meta package, verifies the native entries, and writes packages to
-`artifacts/packages`.
+Packing uses `BuildGpuiNative=false`. It validates the ten packages in `artifacts/packages`,
+including native hashes, exact aggregate dependencies and runtime markers. Use
+`./eng/pack.ps1 -Rid win-x64` followed by `./eng/test-packages.ps1 -Rid win-x64 -RidOnly`
+for a four-package development feed under `artifacts/packages-win-x64`. This mode needs
+only the two Windows binaries and omits the aggregates.
 
 Every package embeds the standalone repository-root `NUGET_README.md` as its NuGet readme. The
 repository `README.md` remains the project overview and is not copied into packages.

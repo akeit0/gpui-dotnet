@@ -17,4 +17,29 @@
     >
         <ApplicationManifest>$(MSBuildThisFileDirectory)GPUI.NET.Windows.manifest</ApplicationManifest>
     </PropertyGroup>
+    <Target
+        Name="ValidateGpuiRuntime"
+        BeforeTargets="PrepareForBuild"
+        Condition="'$(DesignTimeBuild)' != 'true'"
+    >
+        <Error
+            Code="GPUIRT002"
+            Condition="'@(_GpuiStandardRid)' != '' and '@(_GpuiFastRid)' != ''"
+            Text="Conflicting GPUI runtimes. Reference only GPUI.NET.Runtime or GPUI.NET.Runtime.Fast, including transitive and RID-specific dependencies."
+        />
+        <Error
+            Code="GPUIRT001"
+            Condition="('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(GpuiCustomHost)' != 'true' and '@(_GpuiStandardRid)' == '' and '@(_GpuiFastRid)' == ''"
+            Text="Select GPUI.NET.Runtime or GPUI.NET.Runtime.Fast in the application project. For a custom native host set GpuiCustomHost=true."
+        />
+        <Error
+            Code="GPUIRT003"
+            Condition="('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')
+                and '$(GpuiCustomHost)' != 'true'
+                and ('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'osx-arm64')
+                and '@(_GpuiStandardRid->WithMetadataValue('Identity', 'GPUI.NET.Runtime.$(RuntimeIdentifier)'))' == ''
+                and '@(_GpuiFastRid->WithMetadataValue('Identity', 'GPUI.NET.Runtime.Fast.$(RuntimeIdentifier)'))' == ''"
+            Text="No GPUI runtime for $(RuntimeIdentifier). Select a matching RID package or the cross-platform package for your engine."
+        />
+    </Target>
 </Project>

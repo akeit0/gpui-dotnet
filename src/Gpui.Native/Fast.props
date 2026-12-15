@@ -1,0 +1,5 @@
+<Project>
+    <ItemGroup>
+        <_GpuiFastRid Include="$(MSBuildThisFileName)" />
+    </ItemGroup>
+</Project>

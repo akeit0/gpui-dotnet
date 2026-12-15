@@ -8,13 +8,13 @@
         <projectUrl>https://github.com/akeit0/gpui-dotnet</projectUrl>
         <repository type="git" url="https://github.com/akeit0/gpui-dotnet" />
         <readme>NUGET_README.md</readme>
-        <description>Native GPUI bindings for .NET.</description>
+        <description>Prebuilt $engine$ runtime for GPUI.NET on Windows x64, Linux x64 and macOS ARM64.</description>
         <copyright>Copyright (c) 2026 Akito Inoue</copyright>
         <dependencies>
             <group targetFramework="net10.0">
-                <dependency id="GPUI.NET.Native.win-x64" version="$version$" />
-                <dependency id="GPUI.NET.Native.linux-x64" version="$version$" />
-                <dependency id="GPUI.NET.Native.osx-arm64" version="$version$" />
+                <dependency id="$id$.win-x64" version="[$version$]" />
+                <dependency id="$id$.linux-x64" version="[$version$]" />
+                <dependency id="$id$.osx-arm64" version="[$version$]" />
             </group>
         </dependencies>
     </metadata>

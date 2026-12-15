@@ -98,8 +98,8 @@ managed output.
 ### Optional GPUI Fast engine
 
 We recommend [GPUI Fast](https://github.com/longbridge/gpui-fast) for drawing-heavy apps,
-especially those that repaint complex vector paths. Official GPUI remains the default for
-source builds and the published NuGet packages.
+especially those that repaint complex vector paths. Standard GPUI is the default for
+source builds. NuGet applications select their runtime explicitly.
 
 To try Fast from this checkout, pass the MSBuild property on the command line.
 
@@ -109,22 +109,36 @@ dotnet run --project samples/Gpui.Components.Sample -p:GpuiFast=true
 dotnet run --project samples/Gpui.Editor.Sample -p:GpuiFast=true
 ```
 
-Omit the property and rebuild to return to official GPUI. Both engines use the same C# API.
+Omit the property and rebuild to return to standard GPUI. Both engines use the same C# API.
 The setting selects the native host at build time. It cannot change a prebuilt NuGet binary.
 For Cargo commands and verification, see [Native upstream baseline](docs/UPSTREAM_BASELINE.md).
 
 ## Install from NuGet
 
+Install the managed API and **one** prebuilt runtime at the same version. No Rust toolchain,
+Cargo or source checkout is needed for NuGet applications.
+
 ```sh
 dotnet add package GPUI.NET
+dotnet add package GPUI.NET.Runtime
 ```
 
-Pin a specific preview with `dotnet add package GPUI.NET --version <version>`.
+For GPUI Fast, use `GPUI.NET.Runtime.Fast` as the second package. We recommend trying Fast
+for drawing-heavy applications. Both engines expose the same C# API.
 
-The `GPUI.NET` package brings the managed API and the platform-specific native package family.
-Package consumers need the .NET 10 SDK/runtime and a desktop environment supported by the selected
-runtime identifier. The standalone package page is documented in
-[`NUGET_README.md`](NUGET_README.md).
+| Target | Standard GPUI | GPUI Fast |
+| --- | --- | --- |
+| All supported platforms | `GPUI.NET.Runtime` | `GPUI.NET.Runtime.Fast` |
+| Windows x64 | `GPUI.NET.Runtime.win-x64` | `GPUI.NET.Runtime.Fast.win-x64` |
+| Linux x64 | `GPUI.NET.Runtime.linux-x64` | `GPUI.NET.Runtime.Fast.linux-x64` |
+| Apple Silicon | `GPUI.NET.Runtime.osx-arm64` | `GPUI.NET.Runtime.Fast.osx-arm64` |
+
+An aggregate restores all three platforms for the chosen engine. To download only one binary,
+choose the matching RID-specific package in place of the aggregate. Reusable libraries should
+reference only `GPUI.NET` so the executable can select the engine. Remove any old
+`GPUI.NET.Native` references when upgrading.
+
+See [packaging](docs/PACKAGING.md) for custom hosts and consumer validation.
 
 ## Small application
 
@@ -444,7 +458,7 @@ src/Gpui/                 application-facing meta package and build assets
 src/Gpui.Core/            platform-neutral managed API, runtime, and package project
 src/Gpui.Editor/          optional editor schema assembly
 src/Gpui.Components/      optional gpui-component catalog schema assembly
-src/Gpui.Native/          RID-specific native package projects
+src/Gpui.Native/          native runtime package templates
 src/Gpui.Generators/      Roslyn generators for views and list items
 samples/Gpui.Sample/      interactive component gallery
 samples/Gpui.Components.Sample/ optional native component-catalog sample

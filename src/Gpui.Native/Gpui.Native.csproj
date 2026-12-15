@@ -1,29 +1,34 @@
 <Project Sdk="Microsoft.NET.Sdk">
+    <!-- This pack-only project is reused for both engines and all target RIDs. -->
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
-        <RootNamespace>Gpui</RootNamespace>
-        <AssemblyName>Gpui.Native</AssemblyName>
-        <PackageId>GPUI.NET.Native</PackageId>
-        <PackageVersion Condition="'$(PackageVersion)' == ''">$(Version)</PackageVersion>
-        <Description>Native GPUI bindings for .NET.</Description>
-        <IsPackable>true</IsPackable>
-        <PackageReadmeFile>NUGET_README.md</PackageReadmeFile>
-        <NuspecFile>$(MSBuildThisFileDirectory)Gpui.Native.nuspec</NuspecFile>
-        <NuspecProperties>version=$(PackageVersion);id=$(PackageId)</NuspecProperties>
-        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <EnableDefaultItems>false</EnableDefaultItems>
         <IncludeBuildOutput>false</IncludeBuildOutput>
-        <IncludeContentInPack>true</IncludeContentInPack>
-        <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
-        <RepositoryRoot>$(MSBuildThisFileDirectory)../..</RepositoryRoot>
+        <IsPackable Condition="'$(RuntimeEngine)' == ''">false</IsPackable>
+        <RuntimeFamily Condition="'$(RuntimeEngine)' == 'Gpui'">GPUI.NET.Runtime</RuntimeFamily>
+        <RuntimeFamily Condition="'$(RuntimeEngine)' == 'Fast'"
+            >GPUI.NET.Runtime.Fast</RuntimeFamily>
+        <PackageId>$(RuntimeFamily)</PackageId>
+        <PackageId Condition="'$(RuntimeRid)' != ''">$(RuntimeFamily).$(RuntimeRid)</PackageId>
+        <PackageReadmeFile>NUGET_README.md</PackageReadmeFile>
+        <Description>Prebuilt $(RuntimeEngine) native host for GPUI.NET on $(RuntimeRid).</Description>
+        <NoWarn>$(NoWarn);NU5128</NoWarn>
     </PropertyGroup>
-
-    <ItemGroup>
-        <None Remove="**" />
-        <Compile Remove="**" />
-        <EmbeddedResource Remove="**" />
-        <None Include="$(RepositoryRoot)/NUGET_README.md" Pack="true" PackagePath="\" />
-        <ProjectReference Include="Gpui.Native.win-x64.csproj" TreatAsPackageReference="true" />
-        <ProjectReference Include="Gpui.Native.linux-x64.csproj" TreatAsPackageReference="true" />
-        <ProjectReference Include="Gpui.Native.osx-arm64.csproj" TreatAsPackageReference="true" />
+    <PropertyGroup Condition="'$(RuntimeRid)' == ''">
+        <NuspecFile>$(MSBuildThisFileDirectory)Gpui.Native.nuspec</NuspecFile>
+        <NuspecProperties>version=$(Version);id=$(RuntimeFamily);engine=$(RuntimeEngine)</NuspecProperties>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(RuntimeRid)' != ''">
+        <None Include="../../NUGET_README.md" Pack="true" PackagePath="/" />
+        <None
+            Include="../../artifacts/native/$(RuntimeRid)/$(RuntimeEngine)/$(RuntimeFile)"
+            Pack="true"
+            PackagePath="runtimes/$(RuntimeRid)/native/"
+        />
+        <None
+            Include="$(RuntimeEngine).props"
+            Pack="true"
+            PackagePath="buildTransitive/$(PackageId).props"
+        />
     </ItemGroup>
 </Project>
