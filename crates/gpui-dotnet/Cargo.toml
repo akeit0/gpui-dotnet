@@ -17,7 +17,7 @@ gpui-component = { path = "../../external/gpui-kit/crates/component", default-fe
 gpui-dotnet = { path = ".", default-features = false }
 
 [workspace.package]
-version = "0.3.0-preview.1"
+version = "0.4.0-preview1"
 # Deny the lint groups that silently change behavior when missed: an unresolved
 # constant in pattern position becomes a catch-all binding, and dead code hides
 # untested paths. Scoped to groups rather than `warnings` so toolchain upgrades

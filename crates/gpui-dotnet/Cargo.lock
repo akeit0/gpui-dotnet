@@ -2453,7 +2453,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-dotnet"
-version = "0.3.0-preview.1"
+version = "0.4.0-preview1"
 dependencies = [
  "async-channel",
  "csbindgen",
@@ -2471,7 +2471,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-dotnet-components-host"
-version = "0.3.0-preview.1"
+version = "0.4.0-preview1"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -2486,14 +2486,14 @@ dependencies = [
 
 [[package]]
 name = "gpui-dotnet-default-host"
-version = "0.3.0-preview.1"
+version = "0.4.0-preview1"
 dependencies = [
  "gpui-dotnet",
 ]
 
 [[package]]
 name = "gpui-dotnet-editor-provider"
-version = "0.3.0-preview.1"
+version = "0.4.0-preview1"
 dependencies = [
  "gpui",
  "gpui-component",
