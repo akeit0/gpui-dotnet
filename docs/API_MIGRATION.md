@@ -4,6 +4,14 @@ Rebuild the application and any custom native hosts together. ABI 13 changes the
 application command record and menu acknowledgement callback. Older hosts fail negotiation.
 The [ABI reference](ABI.md) describes the wire format.
 
+## NuGet runtime selection
+
+Remove references to `GPUI.NET.Native` and its RID packages. Keep `GPUI.NET` in shared
+libraries. In each executable, add either `GPUI.NET.Runtime` or `GPUI.NET.Runtime.Fast`
+at the same version as the managed API. Both ship prebuilt binaries. See the
+[RID package list](PACKAGING.md#package-graph) for single-platform deployments.
+For a custom host, set `<GpuiCustomHost>true</GpuiCustomHost>` in the application project.
+
 ## Application setup
 
 ```csharp

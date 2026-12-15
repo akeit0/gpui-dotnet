@@ -6,12 +6,28 @@ windows, layout, retained controls, and platform integration.
 
 ## Install
 
+Install the managed API and **one** prebuilt runtime at the same version. No Rust toolchain,
+Cargo or source checkout is needed for NuGet applications.
+
 ```sh
 dotnet add package GPUI.NET
+dotnet add package GPUI.NET.Runtime
 ```
 
-The `GPUI.NET` package brings the managed API and the native runtime package family. Native assets
-are supplied for `win-x64`, `linux-x64`, and `osx-arm64`.
+For GPUI Fast, use `GPUI.NET.Runtime.Fast` as the second package. We recommend trying Fast
+for drawing-heavy applications. Both engines expose the same C# API.
+
+| Target | Standard GPUI | GPUI Fast |
+| --- | --- | --- |
+| All supported platforms | `GPUI.NET.Runtime` | `GPUI.NET.Runtime.Fast` |
+| Windows x64 | `GPUI.NET.Runtime.win-x64` | `GPUI.NET.Runtime.Fast.win-x64` |
+| Linux x64 | `GPUI.NET.Runtime.linux-x64` | `GPUI.NET.Runtime.Fast.linux-x64` |
+| Apple Silicon | `GPUI.NET.Runtime.osx-arm64` | `GPUI.NET.Runtime.Fast.osx-arm64` |
+
+An aggregate restores all three platforms for the chosen engine. To download only one binary,
+choose the matching RID-specific package in place of the aggregate. Reusable libraries should
+reference only `GPUI.NET` so the executable can select the engine. Remove any old
+`GPUI.NET.Native` references when upgrading.
 
 ## Minimal application
 

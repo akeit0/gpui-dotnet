@@ -16,7 +16,6 @@
 
     <ItemGroup>
         <ProjectReference Include="../Gpui.Core/Gpui.Core.csproj" />
-        <ProjectReference Include="../Gpui.Native/Gpui.Native.csproj" />
         <ProjectReference
             Include="$(RepositoryRoot)/src/Gpui.Generators/Gpui.Generators.csproj"
             ReferenceOutputAssembly="false"
